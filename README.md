@@ -23,9 +23,31 @@ When money is spread across cash, e-wallets, or other accounts, it can be hard t
 
 Removing an account transfers its goal balances to the first remaining account. Seybings keeps data in your browser on your device; it is not automatically synced between devices. Avoid clearing the browser’s site data unless you have exported a backup.
 
-## Install and use offline
+## Install Seybings
 
-Open [Seybings](https://savings-jars-ten.vercel.app) while online, then use your browser’s **Install app** or **Add to Home Screen** option. After the app has loaded and cached its files, you can open it offline. Your data remains stored locally in that browser.
+Seybings is a web app that can be installed from its website; it is not an App Store or Google Play download. Open [Seybings](https://savings-jars-ten.vercel.app) on the device where you want to use it, then follow the instructions for that device.
+
+### iPhone or iPad
+
+1. Open the link above in **Safari** while connected to the internet.
+2. Tap **Share** (the square with the up arrow).
+3. Scroll through the share sheet and tap **Add to Home Screen**. If it is not visible, look under **Edit Actions**.
+4. Confirm the name and tap **Add**.
+5. Launch Seybings from the new icon on your Home Screen.
+
+### Android
+
+1. Open the link above in **Chrome** while connected to the internet.
+2. Open Chrome’s **⋮** menu and tap **Install app** or **Add to Home screen**.
+3. Follow the prompt to install, then launch Seybings from your Home Screen or app list.
+
+### Desktop
+
+Open the link in **Chrome** or **Microsoft Edge**. Select the install icon in the address bar, or open the browser menu and choose **Install Seybings** (wording may vary by browser).
+
+### Use offline
+
+Open Seybings while online and let the page finish loading at least once before going offline. The app files are cached for offline use; your goals and account data are saved locally in that browser on that device and are not automatically synced elsewhere. Export a backup regularly, and do not clear the browser’s site data if you want to keep your saved information.
 
 ## Run locally
 
