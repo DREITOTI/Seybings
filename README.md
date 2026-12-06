@@ -64,3 +64,6 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+## Created by DREITOTI.
+Copyright © 2026 DREITOTI. All rights reserved. No permission is granted to copy, modify, or redistribute this software without written permission
