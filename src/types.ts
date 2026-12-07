@@ -17,6 +17,7 @@ export interface Goal {
   name: string;
   target: number;
   saved: number;
+  balances: Record<string, number>;
 }
 
 export interface LogEntry {

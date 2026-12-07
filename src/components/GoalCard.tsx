@@ -1,26 +1,35 @@
 import { useState } from 'react';
-import type { Goal } from '../types';
+import type { Account, Goal } from '../types';
 
 interface GoalCardProps {
   goal: Goal;
-  onUpdateBalance: (goal: Goal, delta: number) => boolean;
+  accounts: Account[];
+  onUpdateBalance: (goal: Goal, accountId: string, delta: number) => boolean;
   onDeleteGoal: (id: string) => void;
 }
 
 const PRESETS = [100, 500, 1000];
 
-export function GoalCard({ goal, onUpdateBalance, onDeleteGoal }: GoalCardProps) {
+export function GoalCard({ goal, accounts, onUpdateBalance, onDeleteGoal }: GoalCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [amount, setAmount] = useState('');
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '');
   const [error, setError] = useState('');
+  const activeAccountId = accounts.some((account) => account.id === accountId)
+    ? accountId
+    : accounts[0]?.id ?? '';
   const pct = Math.min(100, Math.round((goal.saved / goal.target) * 100));
   const numericAmount = Number(amount);
   const detailsId = `goal-details-${goal.id}`;
 
   const handleAction = (delta: number) => {
     if (!Number.isFinite(delta) || delta === 0) return;
-    const updated = onUpdateBalance(goal, delta);
-    setError(updated ? '' : 'Not enough saved in this goal to spend that amount.');
+    const updated = onUpdateBalance(goal, activeAccountId, delta);
+    setError(updated
+      ? ''
+      : delta > 0
+        ? 'Not enough available in this account to add to the goal.'
+        : 'Not enough saved in this account to spend that amount.');
     if (updated) setAmount('');
   };
 
@@ -64,6 +73,15 @@ export function GoalCard({ goal, onUpdateBalance, onDeleteGoal }: GoalCardProps)
         </button>
       </div>
 
+      <div className="account-balances goal-summary-balances" aria-label="Goal funds by account">
+        {accounts.map((account) => (
+          <div className="balance-chip" key={account.id}>
+            <span>{account.name}</span>
+            <strong>₱{(goal.balances[account.id] ?? 0).toLocaleString()}</strong>
+          </div>
+        ))}
+      </div>
+
       <div id={detailsId} className="goal-details" hidden={!expanded}>
         <div
           className="progress-track"
@@ -75,6 +93,21 @@ export function GoalCard({ goal, onUpdateBalance, onDeleteGoal }: GoalCardProps)
         >
           <div className={`progress-fill${pct === 100 ? ' complete' : ''}`} style={{ width: `${pct}%` }} />
         </div>
+
+        <label className="field-label" htmlFor={`goal-account-${goal.id}`}>Add or spend from account</label>
+        <select
+          id={`goal-account-${goal.id}`}
+          className="input-field account-select"
+          value={activeAccountId}
+          onChange={(event) => {
+            setAccountId(event.target.value);
+            setError('');
+          }}
+        >
+          {accounts.map((account) => (
+            <option value={account.id} key={account.id}>{account.name}</option>
+          ))}
+        </select>
 
         <div className="preset-actions">
           {PRESETS.map((preset) => (

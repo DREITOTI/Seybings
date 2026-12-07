@@ -4,11 +4,11 @@ import { GoalCard } from './components/GoalCard';
 
 const STORAGE_KEY = 'seybings_v1';
 const LEGACY_STORAGE_KEY = 'personal_savings_v1';
-const DEFAULT_ACCOUNT: Omit<Account, 'balance'> = { id: 'pbn', name: 'PBN' };
+const DEFAULT_ACCOUNT: Account = { id: 'pbn', name: 'PBN', balance: 3700 };
 
 const DEFAULT_GOALS: Goal[] = [
-  { id: '1', name: 'Emergency Fund', target: 10000, saved: 2500 },
-  { id: '2', name: 'New Gear', target: 5000, saved: 1200 },
+  { id: '1', name: 'Emergency Fund', target: 10000, saved: 2500, balances: { [DEFAULT_ACCOUNT.id]: 2500 } },
+  { id: '2', name: 'New Gear', target: 5000, saved: 1200, balances: { [DEFAULT_ACCOUNT.id]: 1200 } },
 ];
 
 interface SavingsData {
@@ -18,17 +18,19 @@ interface SavingsData {
   buckets: SpendBucket[];
 }
 
-function normalizeGoals(goals: BackupData['goals']): Goal[] {
+function normalizeGoals(goals: BackupData['goals'], accounts: Account[]): Goal[] {
+  const accountIds = new Set(accounts.map((account) => account.id));
   return goals.map((goal) => {
-    const savedFromLegacyBalances = Object.values(goal.balances ?? {})
-      .filter((amount) => Number.isFinite(amount) && amount >= 0)
-      .reduce((sum, amount) => sum + amount, 0);
-    const saved = goal.balances && Object.keys(goal.balances).length > 0
-      ? savedFromLegacyBalances
-      : Number.isFinite(goal.saved) && goal.saved >= 0
-        ? goal.saved
-        : 0;
-    return { id: goal.id, name: goal.name, target: goal.target, saved };
+    const balances = Object.fromEntries(
+      Object.entries(goal.balances ?? {})
+        .filter(([id, amount]) => accountIds.has(id) && Number.isFinite(amount) && amount >= 0),
+    );
+    const previousSaved = Number.isFinite(goal.saved) && goal.saved >= 0 ? goal.saved : 0;
+    if (Object.values(balances).every((amount) => amount === 0) && previousSaved > 0 && accounts[0]) {
+      balances[accounts[0].id] = previousSaved;
+    }
+    const saved = Object.values(balances).reduce((sum, amount) => sum + amount, 0);
+    return { id: goal.id, name: goal.name, target: goal.target, saved, balances };
   });
 }
 
@@ -80,12 +82,23 @@ function normalizeBuckets(buckets: BackupData['buckets'], accounts: Account[]): 
 function loadData(): SavingsData {
   const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
   if (!raw) {
-    return { accounts: [{ ...DEFAULT_ACCOUNT, balance: 0 }], goals: DEFAULT_GOALS, logs: [], buckets: [] };
+    return { accounts: [DEFAULT_ACCOUNT], goals: DEFAULT_GOALS, logs: [], buckets: [] };
   }
 
   const stored = JSON.parse(raw) as Partial<BackupData>;
-  const goals = Array.isArray(stored.goals) ? normalizeGoals(stored.goals) : DEFAULT_GOALS;
-  const normalizedAccounts = normalizeAccounts(stored.accounts, goals, stored.goals);
+  const rawGoals = Array.isArray(stored.goals) ? stored.goals : DEFAULT_GOALS;
+  const accounts = normalizeAccounts(stored.accounts, [], rawGoals);
+  const goals = normalizeGoals(rawGoals, accounts);
+  const allocatedByAccount = new Map<string, number>();
+  for (const goal of goals) {
+    for (const [accountId, amount] of Object.entries(goal.balances)) {
+      allocatedByAccount.set(accountId, (allocatedByAccount.get(accountId) ?? 0) + amount);
+    }
+  }
+  const normalizedAccounts = accounts.map((account) => ({
+    ...account,
+    balance: Math.max(account.balance, allocatedByAccount.get(account.id) ?? 0),
+  }));
   return {
     accounts: normalizedAccounts,
     goals,
@@ -129,6 +142,7 @@ export default function App() {
         name: newName.trim(),
         target,
         saved: 0,
+        balances: Object.fromEntries(current.accounts.map((account) => [account.id, 0])),
       }],
     }));
     setNewName('');
@@ -148,6 +162,10 @@ export default function App() {
     setData((current) => ({
       ...current,
       accounts: [...current.accounts, account],
+      goals: current.goals.map((goal) => ({
+        ...goal,
+        balances: { ...goal.balances, [account.id]: 0 },
+      })),
     }));
     setNewAccountName('');
     setAccountError('');
@@ -172,6 +190,12 @@ export default function App() {
         .map((item) => item.id === destination.id
           ? { ...item, balance: item.balance + account.balance }
           : item),
+      goals: current.goals.map((goal) => {
+        const transferred = goal.balances[account.id] ?? 0;
+        const balances = { ...goal.balances, [destination.id]: (goal.balances[destination.id] ?? 0) + transferred };
+        delete balances[account.id];
+        return { ...goal, balances };
+      }),
     }));
     setAccountError('');
   };
@@ -183,18 +207,37 @@ export default function App() {
     }));
   };
 
-  const updateGoalBalance = (goal: Goal, delta: number): boolean => {
-    if (!Number.isFinite(delta) || delta === 0 || (delta < 0 && Math.abs(delta) > goal.saved)) return false;
+  const updateGoalBalance = (goal: Goal, accountId: string, delta: number): boolean => {
+    const savedInAccount = goal.balances[accountId] ?? 0;
+    const account = data.accounts.find((item) => item.id === accountId);
+    const savedAcrossGoals = data.goals.reduce((sum, item) => sum + (item.balances[accountId] ?? 0), 0);
+    const savedInBuckets = data.buckets
+      .filter((bucket) => bucket.accountId === accountId)
+      .reduce((sum, bucket) => sum + bucket.saved, 0);
+    if (
+      !account
+      || !Number.isFinite(delta)
+      || delta === 0
+      || (delta > 0 && delta > account.balance - savedAcrossGoals - savedInBuckets)
+      || (delta < 0 && Math.abs(delta) > savedInAccount)
+    ) return false;
 
     setData((current) => ({
       ...current,
+      accounts: delta < 0
+        ? current.accounts.map((item) => item.id === accountId
+          ? { ...item, balance: item.balance + delta }
+          : item)
+        : current.accounts,
       goals: current.goals.map((item) => {
         if (item.id !== goal.id) return item;
-        return { ...item, saved: item.saved + delta };
+        const balances = { ...item.balances, [accountId]: savedInAccount + delta };
+        return { ...item, saved: item.saved + delta, balances };
       }),
       logs: [{
         id: crypto.randomUUID(),
         goalName: goal.name,
+        accountName: account.name,
         amount: delta,
         date: new Date().toLocaleDateString(),
       }, ...current.logs.slice(0, 19)],
@@ -275,15 +318,20 @@ export default function App() {
 
   const updateBucketFunds = (bucket: SpendBucket, delta: number): boolean => {
     const account = data.accounts.find((item) => item.id === bucket.accountId);
-    const allocated = data.buckets
+    const bucketAllocations = data.buckets
       .filter((item) => item.accountId === bucket.accountId)
       .reduce((sum, item) => sum + item.saved, 0);
+    const goalAllocations = data.goals
+      .reduce((sum, goal) => sum + (goal.balances[bucket.accountId] ?? 0), 0);
     const amount = Math.abs(delta);
     if (
       !account
       || !Number.isFinite(delta)
       || delta === 0
-      || (delta > 0 && (amount > bucket.amount - bucket.saved || amount > account.balance - allocated))
+      || (delta > 0 && (
+        amount > bucket.amount - bucket.saved
+        || amount > account.balance - bucketAllocations - goalAllocations
+      ))
       || (delta < 0 && amount > bucket.saved)
     ) return false;
 
@@ -331,8 +379,18 @@ export default function App() {
         if (!Array.isArray(parsed.goals) || !Array.isArray(parsed.logs)) {
           throw new Error('Backup is missing goals or activity data.');
         }
-        const goals = normalizeGoals(parsed.goals);
-        const normalizedAccounts = normalizeAccounts(parsed.accounts, goals, parsed.goals);
+        const accounts = normalizeAccounts(parsed.accounts, [], parsed.goals);
+        const goals = normalizeGoals(parsed.goals, accounts);
+        const allocatedByAccount = new Map<string, number>();
+        for (const goal of goals) {
+          for (const [accountId, amount] of Object.entries(goal.balances)) {
+            allocatedByAccount.set(accountId, (allocatedByAccount.get(accountId) ?? 0) + amount);
+          }
+        }
+        const normalizedAccounts = accounts.map((account) => ({
+          ...account,
+          balance: Math.max(account.balance, allocatedByAccount.get(account.id) ?? 0),
+        }));
         setData({
           accounts: normalizedAccounts,
           goals,
@@ -383,9 +441,12 @@ export default function App() {
         </div>
         <div className="account-list">
           {data.accounts.map((account) => {
-            const allocated = data.buckets
+            const bucketAllocations = data.buckets
               .filter((bucket) => bucket.accountId === account.id)
               .reduce((sum, bucket) => sum + bucket.saved, 0);
+            const goalAllocations = data.goals
+              .reduce((sum, goal) => sum + (goal.balances[account.id] ?? 0), 0);
+            const allocated = bucketAllocations + goalAllocations;
             const enteredAmount = Number(moneyAmounts[account.id] ?? '');
             return (
               <div className="account-entry" key={account.id}>
@@ -504,10 +565,12 @@ export default function App() {
           <div className="bucket-list">
             {data.buckets.map((bucket) => {
               const account = data.accounts.find((item) => item.id === bucket.accountId);
-              const allocated = data.buckets
+              const bucketAllocations = data.buckets
                 .filter((item) => item.accountId === bucket.accountId)
                 .reduce((sum, item) => sum + item.saved, 0);
-              const available = (account?.balance ?? 0) - allocated;
+              const goalAllocations = data.goals
+                .reduce((sum, goal) => sum + (goal.balances[bucket.accountId] ?? 0), 0);
+              const available = (account?.balance ?? 0) - bucketAllocations - goalAllocations;
               const remaining = bucket.amount - bucket.saved;
               const bucketAmountValue = Number(bucketMoneyAmounts[bucket.id] ?? '');
               const canFund = bucketAmountValue > 0
@@ -630,6 +693,7 @@ export default function App() {
             <GoalCard
               key={goal.id}
               goal={goal}
+              accounts={data.accounts}
               onUpdateBalance={updateGoalBalance}
               onDeleteGoal={deleteGoal}
             />

@@ -593,6 +593,55 @@ button {
   background: linear-gradient(90deg, #22c985, #4be2a5);
 }
 
+.account-balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.goal-summary-balances {
+  margin-top: 12px;
+}
+
+.balance-chip {
+  display: flex;
+  flex: 1 1 110px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(139, 171, 199, 0.12);
+  border-radius: 9px;
+  background: rgba(9, 19, 31, 0.46);
+  font-size: 11px;
+}
+
+.balance-chip span {
+  overflow: hidden;
+  color: #9aacc0;
+  text-overflow: ellipsis;
+}
+
+.balance-chip strong {
+  color: #e5f4fb;
+  white-space: nowrap;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #91a5ba;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.account-select {
+  width: 100%;
+  margin-bottom: 9px;
+  padding: 9px 11px;
+}
+
 .goal-details[hidden] {
   display: none;
 }
