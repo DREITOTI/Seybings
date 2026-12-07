@@ -2,26 +2,28 @@
 
 Seybings is a personal savings and spending tracker built to answer a simple question: **Where did my money go, and how did I spend it?**
 
-When money is spread across cash, e-wallets, or other accounts, it can be hard to keep a clear picture of it all. Seybings lets you manually record deposits and spending against your goals and accounts, so you can see your balances and recent activity in one place. It is a personal tracking tool; it does not connect to banks or move real money.
+When money is spread across cash, e-wallets, or other accounts, it can be hard to keep a clear picture of it all. Seybings lets you record account balances, allocate funds to goals and planned spending, and track transactions in one place. It is a personal tracking tool; it does not connect to banks or move real money.
 
 ## What you can do
 
-- Create savings goals and track progress toward each target.
-- Add accounts such as PBN, GCash, cash, or your own labels.
-- Record deposits and spending against a selected account for each goal.
-- Review recent activity, including the goal, account, date, and amount.
-- Export and import a backup of your goals, accounts, and activity.
+- Add or spend unallocated money in accounts such as PBN, GCash, cash, or your own labels.
+- Transfer available money between accounts.
+- Create account-linked savings goals and spending buckets, each with a history of deposits and spending.
+- Add due dates, track goal status, hide balances, exclude goals from Total Saved, and archive goals.
+- Reserve money for upcoming bucket expenses and set category labels.
+- Set recurring deposit reminders by day, week, payday, or month. Reminders never move money automatically; record each deposit manually.
+- Undo the latest transaction and export or import a backup of accounts, goals, buckets, activity, reminders, and amount-visibility preference.
 - Install the app on your phone and use it offline after opening it online once.
 
 ## How to use Seybings
 
-1. **Set up your accounts.** Keep the default PBN account or add the places where you keep money, such as GCash or cash.
-2. **Create a goal.** Enter a name and target amount, for example “New Gear.”
-3. **Record money as you go.** On a goal, select the account the money came from or went to. Add a preset or custom deposit, or record spending. Spending cannot exceed the balance in that selected account for the goal.
-4. **Review your progress.** The app shows each goal’s total, progress toward its target, and balance by account. Recent activity helps you see what you recorded.
-5. **Keep a backup.** Use Export to save a backup file. Import restores goals, accounts, and activity from a backup file.
+1. **Set up your accounts.** Keep the default PBN account or add the places where you keep money, such as GCash or cash. Add or spend available money directly in each account, or transfer available funds between accounts.
+2. **Create a goal or bucket.** Goals and buckets are allocations within an account, not additional money. Choose an account and add available funds to set money aside; spending from that allocation reduces both the allocation and the account balance.
+3. **Track plans and progress.** Add optional due dates to goals and buckets. A bucket can reserve its remaining target from available money for a planned expense. Goal cards show progress and an estimated amount to save per payday when a due date is set.
+4. **Record recurring deposits manually.** Create reminders for a chosen account and optional goal. When a reminder is due, choose **Record deposit** only after the money actually arrives.
+5. **Review activity and keep a backup.** Accounts, goals, and buckets each have their own activity history. Use Export to save a backup file; Import restores the saved data and preferences.
 
-Removing an account transfers its goal balances to the first remaining account. Seybings keeps data in your browser on your device; it is not automatically synced between devices. Avoid clearing the browser’s site data unless you have exported a backup.
+Total Saved reflects account cash, with goals excluded from the total subtracted when their **Include in Total Saved** option is turned off. Amounts are visible by default; use **Hide amounts** for privacy. Seybings keeps data in your browser on your device; it is not automatically synced between devices. Avoid clearing the browser’s site data unless you have exported a backup.
 
 ## Install Seybings
 

@@ -458,6 +458,199 @@ button {
   text-align: center;
 }
 
+.reserve-toggle,
+.goal-total-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #91a5ba;
+  font-size: 11px;
+}
+
+.reserve-toggle {
+  white-space: nowrap;
+}
+
+.reserve-badge {
+  width: fit-content;
+  padding: 4px 7px;
+  border: 1px solid rgba(81, 194, 228, 0.18);
+  border-radius: 7px;
+  background: rgba(30, 163, 198, 0.1);
+  color: #69d3f0 !important;
+}
+
+.schedule-panel {
+  margin-bottom: 28px;
+}
+
+.schedule-form,
+.schedule-edit-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.schedule-date-label {
+  display: grid;
+  gap: 4px;
+  color: #91a5ba;
+  font-size: 10px;
+}
+
+.schedule-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.schedule-entry {
+  overflow: hidden;
+  border: 1px solid rgba(140, 171, 201, 0.1);
+  border-radius: 10px;
+  background: rgba(8, 18, 30, 0.34);
+}
+
+.schedule-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+}
+
+.schedule-row.is-due {
+  border-left: 3px solid #e8b65b;
+}
+
+.schedule-row.is-soon {
+  border-left: 3px solid #40c4e9;
+}
+
+.schedule-row > div:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.schedule-row strong {
+  font-size: 12px;
+}
+
+.schedule-row span {
+  color: #8296ab;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.schedule-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.schedule-actions .quiet-button {
+  padding: 7px 9px;
+}
+
+.schedule-edit-form {
+  padding: 10px;
+  border-top: 1px solid rgba(139, 171, 199, 0.12);
+}
+
+.schedule-edit-form .primary-button,
+.schedule-edit-form .quiet-button {
+  min-height: 38px;
+}
+
+.goal-management-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 11px 0;
+}
+
+.goal-management-actions .quiet-button {
+  padding: 7px 9px;
+}
+
+.goal-edit-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 10px 0;
+}
+
+.goal-edit-form .primary-button {
+  grid-column: 1 / -1;
+}
+
+.goal-total-toggle {
+  margin: 10px 0;
+}
+
+.goal-allocation-summary,
+.goal-due-note {
+  margin: 0 0 8px;
+  color: #91a5ba;
+  font-size: 11px;
+}
+
+.goal-status {
+  padding: 4px 7px;
+  border: 1px solid rgba(81, 194, 228, 0.18);
+  border-radius: 7px;
+  background: rgba(30, 163, 198, 0.1);
+  color: #69d3f0;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.status-behind {
+  border-color: rgba(255, 130, 144, 0.25);
+  background: rgba(255, 91, 112, 0.1);
+  color: #ff8290;
+}
+
+.status-due-soon {
+  border-color: rgba(232, 182, 91, 0.25);
+  background: rgba(232, 182, 91, 0.1);
+  color: #e8b65b;
+}
+
+.status-paused,
+.status-completed,
+.status-archived {
+  border-color: rgba(139, 171, 199, 0.18);
+  background: rgba(139, 171, 199, 0.08);
+  color: #a4b3c2;
+}
+
+.entity-history,
+.inactive-goals {
+  margin-top: 11px;
+  border-top: 1px solid rgba(139, 171, 199, 0.12);
+  padding-top: 9px;
+}
+
+.entity-history summary,
+.inactive-goals summary {
+  color: #91a5ba;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.entity-history[open] .activity-list {
+  margin-top: 7px;
+}
+
+.inactive-goals > .goal-list {
+  margin-top: 10px;
+}
+
 .goal-name-input {
   flex: 2;
 }
@@ -465,6 +658,11 @@ button {
 .goal-target-input {
   flex: 1;
   width: 100px;
+}
+
+.goal-due-input {
+  min-width: 0;
+  flex: 1.2;
 }
 
 .goal-list {
@@ -795,6 +993,15 @@ button {
     font-size: 18px;
   }
 
+  .app-header {
+    flex-wrap: wrap;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
   .eyebrow {
     font-size: 8px;
   }
@@ -828,6 +1035,20 @@ button {
     grid-template-columns: 1fr 1fr;
   }
 
+  .schedule-form,
+  .schedule-edit-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .schedule-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .schedule-actions {
+    justify-content: flex-start;
+  }
+
   .bucket-name-input {
     grid-column: 1 / -1;
   }
@@ -837,7 +1058,8 @@ button {
   }
 
   .goal-name-input,
-  .goal-target-input {
+  .goal-target-input,
+  .goal-due-input {
     width: 100%;
   }
 

@@ -9,7 +9,12 @@ export interface SpendBucket {
   name: string;
   amount: number;
   saved: number;
+  spent: number;
   accountId: string;
+  dueDate?: string;
+  reserveRemaining?: boolean;
+  category?: string;
+  color?: string;
 }
 
 export interface Goal {
@@ -18,6 +23,9 @@ export interface Goal {
   target: number;
   saved: number;
   balances: Record<string, number>;
+  dueDate?: string;
+  includeInTotals?: boolean;
+  status?: 'active' | 'paused' | 'completed' | 'archived';
 }
 
 export interface LogEntry {
@@ -26,11 +34,35 @@ export interface LogEntry {
   amount: number;
   date: string;
   accountName?: string;
+  accountId?: string;
+  goalId?: string;
+  bucketId?: string;
+  kind?: 'deposit' | 'spend' | 'transfer' | 'allocation';
+  detail?: string;
+}
+
+export type ScheduleFrequency = 'daily' | 'weekly' | 'payday_15' | 'payday_30' | 'monthly';
+
+export interface RecurringSchedule {
+  id: string;
+  name: string;
+  amount: number;
+  accountId: string;
+  frequency: ScheduleFrequency;
+  nextDate: string;
+  goalId?: string;
+  active: boolean;
 }
 
 export interface BackupData {
-  goals: Array<Goal & { balances?: Record<string, number> }>;
+  goals: Array<Goal & {
+    balances?: Record<string, number>;
+    includeInTotals?: boolean;
+    status?: Goal['status'];
+  }>;
   logs: LogEntry[];
   accounts?: Array<Omit<Account, 'balance'> & { balance?: number }>;
   buckets?: Array<Omit<SpendBucket, 'saved'> & { saved?: number }>;
+  schedules?: RecurringSchedule[];
+  hideAmounts?: boolean;
 }

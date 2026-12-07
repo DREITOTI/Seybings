@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BackupData, Account, Goal, LogEntry, SpendBucket } from './types';
+import type {
+  BackupData,
+  Account,
+  Goal,
+  LogEntry,
+  RecurringSchedule,
+  ScheduleFrequency,
+  SpendBucket,
+} from './types';
 import { GoalCard } from './components/GoalCard';
 
 const STORAGE_KEY = 'seybings_v1';
@@ -7,8 +15,8 @@ const LEGACY_STORAGE_KEY = 'personal_savings_v1';
 const DEFAULT_ACCOUNT: Account = { id: 'pbn', name: 'PBN', balance: 3700 };
 
 const DEFAULT_GOALS: Goal[] = [
-  { id: '1', name: 'Emergency Fund', target: 10000, saved: 2500, balances: { [DEFAULT_ACCOUNT.id]: 2500 } },
-  { id: '2', name: 'New Gear', target: 5000, saved: 1200, balances: { [DEFAULT_ACCOUNT.id]: 1200 } },
+  { id: '1', name: 'Emergency Fund', target: 10000, saved: 2500, balances: { [DEFAULT_ACCOUNT.id]: 2500 }, includeInTotals: true, status: 'active' },
+  { id: '2', name: 'New Gear', target: 5000, saved: 1200, balances: { [DEFAULT_ACCOUNT.id]: 1200 }, includeInTotals: true, status: 'active' },
 ];
 
 interface SavingsData {
@@ -16,6 +24,27 @@ interface SavingsData {
   goals: Goal[];
   logs: LogEntry[];
   buckets: SpendBucket[];
+  schedules: RecurringSchedule[];
+  hideAmounts: boolean;
+  lastTransaction?: TransactionSnapshot;
+}
+
+interface TransactionSnapshot {
+  accounts: Account[];
+  goals: Goal[];
+  logs: LogEntry[];
+  buckets: SpendBucket[];
+  schedules: RecurringSchedule[];
+}
+
+interface ScheduleEditValues {
+  id: string;
+  name: string;
+  amount: string;
+  accountId: string;
+  frequency: ScheduleFrequency;
+  nextDate: string;
+  goalId: string;
 }
 
 function normalizeGoals(goals: BackupData['goals'], accounts: Account[]): Goal[] {
@@ -30,7 +59,19 @@ function normalizeGoals(goals: BackupData['goals'], accounts: Account[]): Goal[]
       balances[accounts[0].id] = previousSaved;
     }
     const saved = Object.values(balances).reduce((sum, amount) => sum + amount, 0);
-    return { id: goal.id, name: goal.name, target: goal.target, saved, balances };
+    const status = ['active', 'paused', 'completed', 'archived'].includes(goal.status ?? '')
+      ? goal.status
+      : 'active';
+    return {
+      id: goal.id,
+      name: goal.name,
+      target: goal.target,
+      saved,
+      balances,
+      dueDate: typeof goal.dueDate === 'string' ? goal.dueDate : undefined,
+      includeInTotals: goal.includeInTotals !== false,
+      status,
+    };
   });
 }
 
@@ -76,13 +117,102 @@ function normalizeBuckets(buckets: BackupData['buckets'], accounts: Account[]): 
     saved: typeof bucket.saved === 'number' && Number.isFinite(bucket.saved) && bucket.saved >= 0
       ? Math.min(bucket.amount, bucket.saved)
       : 0,
+    spent: typeof bucket.spent === 'number' && Number.isFinite(bucket.spent) && bucket.spent >= 0
+      ? bucket.spent
+      : 0,
+    dueDate: typeof bucket.dueDate === 'string' ? bucket.dueDate : undefined,
+    reserveRemaining: bucket.reserveRemaining === true,
+    category: typeof bucket.category === 'string' ? bucket.category : '',
+    color: typeof bucket.color === 'string' ? bucket.color : 'blue',
   }));
+}
+
+function localDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function parseLocalDate(value: string): Date {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+function nextScheduleDate(value: string, frequency: ScheduleFrequency): string {
+  const next = parseLocalDate(value);
+  if (frequency === 'daily') next.setDate(next.getDate() + 1);
+  if (frequency === 'weekly') next.setDate(next.getDate() + 7);
+  if (frequency === 'monthly') {
+    const day = next.getDate();
+    next.setDate(1);
+    next.setMonth(next.getMonth() + 1);
+    next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
+  }
+  if (frequency === 'payday_15') {
+    const currentDay = next.getDate();
+    next.setDate(1);
+    if (currentDay >= 15) next.setMonth(next.getMonth() + 1);
+    next.setDate(15);
+  }
+  if (frequency === 'payday_30') {
+    const currentLastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    const currentDay = next.getDate();
+    next.setDate(1);
+    if (currentDay >= Math.min(30, currentLastDay)) next.setMonth(next.getMonth() + 1);
+    next.setDate(Math.min(30, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
+  }
+  return localDateKey(next);
+}
+
+function normalizeSchedules(schedules: BackupData['schedules'], accounts: Account[], goals: Goal[]): RecurringSchedule[] {
+  if (!Array.isArray(schedules)) return [];
+  const accountIds = new Set(accounts.map((account) => account.id));
+  const goalIds = new Set(goals.map((goal) => goal.id));
+  const frequencies: ScheduleFrequency[] = ['daily', 'weekly', 'payday_15', 'payday_30', 'monthly'];
+  return schedules.filter((schedule) => (
+    schedule
+    && typeof schedule.id === 'string'
+    && typeof schedule.name === 'string'
+    && Number.isFinite(schedule.amount)
+    && schedule.amount > 0
+    && accountIds.has(schedule.accountId)
+    && frequencies.includes(schedule.frequency)
+    && (!schedule.goalId || goalIds.has(schedule.goalId))
+    && /^\d{4}-\d{2}-\d{2}$/.test(schedule.nextDate)
+  )).map((schedule) => ({ ...schedule, active: schedule.active !== false }));
+}
+
+function ActivityList({ logs, hideAmounts }: { logs: LogEntry[]; hideAmounts: boolean }) {
+  if (logs.length === 0) return <p className="helper-text">No activity recorded yet.</p>;
+  return (
+    <div className="activity-list">
+      {logs.map((log) => (
+        <div className="activity-row" key={log.id}>
+          <div>
+            <strong>{log.goalName}</strong>
+            <span>{log.detail ? `${log.detail} · ` : ''}{log.accountName ? `${log.accountName} · ` : ''}{log.date}</span>
+          </div>
+          <strong className={log.amount >= 0 ? 'activity-positive' : 'activity-negative'}>
+            {log.amount >= 0 ? '+' : '−'}{hideAmounts ? '₱••••' : `₱${Math.abs(log.amount).toLocaleString()}`}
+          </strong>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function loadData(): SavingsData {
   const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
   if (!raw) {
-    return { accounts: [DEFAULT_ACCOUNT], goals: DEFAULT_GOALS, logs: [], buckets: [] };
+    return {
+      accounts: [DEFAULT_ACCOUNT],
+      goals: DEFAULT_GOALS,
+      logs: [],
+      buckets: [],
+      schedules: [],
+      hideAmounts: false,
+    };
   }
 
   const stored = JSON.parse(raw) as Partial<BackupData>;
@@ -99,11 +229,25 @@ function loadData(): SavingsData {
     ...account,
     balance: Math.max(account.balance, allocatedByAccount.get(account.id) ?? 0),
   }));
+  const buckets = normalizeBuckets(stored.buckets, normalizedAccounts);
+  const bucketSavedByAccount = new Map<string, number>();
+  for (const bucket of buckets) {
+    bucketSavedByAccount.set(
+      bucket.accountId,
+      (bucketSavedByAccount.get(bucket.accountId) ?? 0) + bucket.saved,
+    );
+  }
+  const fundedAccounts = normalizedAccounts.map((account) => ({
+    ...account,
+    balance: Math.max(account.balance, (allocatedByAccount.get(account.id) ?? 0) + (bucketSavedByAccount.get(account.id) ?? 0)),
+  }));
   return {
-    accounts: normalizedAccounts,
+    accounts: fundedAccounts,
     goals,
     logs: Array.isArray(stored.logs) ? stored.logs : [],
-    buckets: normalizeBuckets(stored.buckets, normalizedAccounts),
+    buckets,
+    schedules: normalizeSchedules(stored.schedules, fundedAccounts, goals),
+    hideAmounts: stored.hideAmounts === true,
   };
 }
 
@@ -111,24 +255,93 @@ export default function App() {
   const [data, setData] = useState<SavingsData>(loadData);
   const [newName, setNewName] = useState('');
   const [newTarget, setNewTarget] = useState('');
+  const [newGoalDueDate, setNewGoalDueDate] = useState('');
   const [newAccountName, setNewAccountName] = useState('');
   const [moneyAmounts, setMoneyAmounts] = useState<Record<string, string>>({});
   const [bucketName, setBucketName] = useState('');
   const [bucketAmount, setBucketAmount] = useState('');
+  const [bucketDueDate, setBucketDueDate] = useState('');
+  const [bucketCategory, setBucketCategory] = useState('');
+  const [bucketReserveRemaining, setBucketReserveRemaining] = useState(false);
   const [bucketMoneyAmounts, setBucketMoneyAmounts] = useState<Record<string, string>>({});
   const [bucketAccountId, setBucketAccountId] = useState(data.accounts[0]?.id ?? '');
+  const [transferFromId, setTransferFromId] = useState(data.accounts[0]?.id ?? '');
+  const [transferToId, setTransferToId] = useState(data.accounts[1]?.id ?? '');
+  const [transferAmount, setTransferAmount] = useState('');
+  const [scheduleName, setScheduleName] = useState('');
+  const [scheduleAmount, setScheduleAmount] = useState('');
+  const [scheduleAccountId, setScheduleAccountId] = useState(data.accounts[0]?.id ?? '');
+  const [scheduleGoalId, setScheduleGoalId] = useState('');
+  const [scheduleFrequency, setScheduleFrequency] = useState<ScheduleFrequency>('payday_15');
+  const [scheduleNextDate, setScheduleNextDate] = useState(localDateKey());
+  const [scheduleEdit, setScheduleEdit] = useState<ScheduleEditValues | null>(null);
   const [bucketError, setBucketError] = useState('');
   const [accountError, setAccountError] = useState('');
+  const [transferError, setTransferError] = useState('');
+  const [scheduleError, setScheduleError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
 
-  const totalSaved = data.goals.reduce((sum, goal) => sum + goal.saved, 0);
+  const excludedGoalAmount = data.goals
+    .filter((goal) => goal.includeInTotals === false)
+    .reduce((sum, goal) => sum + goal.saved, 0);
+  const totalSaved = Math.max(0, data.accounts.reduce((sum, account) => sum + account.balance, 0) - excludedGoalAmount);
+  const formattedAmount = (amount: number) => data.hideAmounts ? '₱••••' : `₱${amount.toLocaleString()}`;
+  const activeTransferFromId = data.accounts.some((account) => account.id === transferFromId)
+    ? transferFromId
+    : data.accounts[0]?.id ?? '';
+  const activeTransferToId = data.accounts.some((account) => account.id === transferToId && account.id !== activeTransferFromId)
+    ? transferToId
+    : data.accounts.find((account) => account.id !== activeTransferFromId)?.id ?? '';
   const activeBucketAccountId = data.accounts.some((account) => account.id === bucketAccountId)
     ? bucketAccountId
     : data.accounts[0]?.id ?? '';
+  const activeScheduleAccountId = data.accounts.some((account) => account.id === scheduleAccountId)
+    ? scheduleAccountId
+    : data.accounts[0]?.id ?? '';
+  const reservedForAccount = (accountId: string) => {
+    const goalFunds = data.goals.reduce((sum, goal) => sum + (goal.balances[accountId] ?? 0), 0);
+    const bucketFunds = data.buckets
+      .filter((bucket) => bucket.accountId === accountId)
+      .reduce(
+        (sum, bucket) => sum + bucket.saved
+          + (bucket.reserveRemaining ? Math.max(0, bucket.amount - bucket.saved - bucket.spent) : 0),
+        0,
+      );
+    return goalFunds + bucketFunds;
+  };
+  const availableForAccount = (accountId: string) => (
+    (data.accounts.find((account) => account.id === accountId)?.balance ?? 0) - reservedForAccount(accountId)
+  );
+  const totalSetAside = data.accounts.reduce((sum, account) => sum + reservedForAccount(account.id), 0);
+  const totalAvailable = data.accounts.reduce((sum, account) => sum + Math.max(0, availableForAccount(account.id)), 0);
+
+  const commitTransaction = (update: (current: SavingsData) => SavingsData) => {
+    setData((current) => ({
+      ...update(current),
+      lastTransaction: {
+        accounts: current.accounts,
+        goals: current.goals,
+        logs: current.logs,
+        buckets: current.buckets,
+        schedules: current.schedules,
+      },
+    }));
+  };
+
+  const undoLastTransaction = () => {
+    setData((current) => {
+      if (!current.lastTransaction) return current;
+      return {
+        ...current,
+        ...current.lastTransaction,
+        lastTransaction: undefined,
+      };
+    });
+  };
 
   const addGoal = (event: React.FormEvent) => {
     event.preventDefault();
@@ -137,16 +350,21 @@ export default function App() {
 
     setData((current) => ({
       ...current,
+      lastTransaction: undefined,
       goals: [...current.goals, {
         id: crypto.randomUUID(),
         name: newName.trim(),
         target,
         saved: 0,
         balances: Object.fromEntries(current.accounts.map((account) => [account.id, 0])),
+        dueDate: newGoalDueDate || undefined,
+        includeInTotals: true,
+        status: 'active',
       }],
     }));
     setNewName('');
     setNewTarget('');
+    setNewGoalDueDate('');
   };
 
   const addAccount = (event: React.FormEvent) => {
@@ -161,6 +379,7 @@ export default function App() {
     const account = { id: crypto.randomUUID(), name, balance: 0 };
     setData((current) => ({
       ...current,
+      lastTransaction: undefined,
       accounts: [...current.accounts, account],
       goals: current.goals.map((goal) => ({
         ...goal,
@@ -182,8 +401,12 @@ export default function App() {
 
     setData((current) => ({
       ...current,
+      lastTransaction: undefined,
       buckets: current.buckets.map((bucket) => (
         bucket.accountId === account.id ? { ...bucket, accountId: destination.id } : bucket
+      )),
+      schedules: current.schedules.map((schedule) => (
+        schedule.accountId === account.id ? { ...schedule, accountId: destination.id } : schedule
       )),
       accounts: current.accounts
         .filter((item) => item.id !== account.id)
@@ -203,26 +426,26 @@ export default function App() {
   const deleteGoal = (id: string) => {
     setData((current) => ({
       ...current,
+      lastTransaction: undefined,
       goals: current.goals.filter((goal) => goal.id !== id),
+      schedules: current.schedules.map((schedule) => (
+        schedule.goalId === id ? { ...schedule, goalId: undefined } : schedule
+      )),
     }));
   };
 
   const updateGoalBalance = (goal: Goal, accountId: string, delta: number): boolean => {
     const savedInAccount = goal.balances[accountId] ?? 0;
     const account = data.accounts.find((item) => item.id === accountId);
-    const savedAcrossGoals = data.goals.reduce((sum, item) => sum + (item.balances[accountId] ?? 0), 0);
-    const savedInBuckets = data.buckets
-      .filter((bucket) => bucket.accountId === accountId)
-      .reduce((sum, bucket) => sum + bucket.saved, 0);
     if (
       !account
       || !Number.isFinite(delta)
       || delta === 0
-      || (delta > 0 && delta > account.balance - savedAcrossGoals - savedInBuckets)
+      || (delta > 0 && delta > availableForAccount(accountId))
       || (delta < 0 && Math.abs(delta) > savedInAccount)
     ) return false;
 
-    setData((current) => ({
+    commitTransaction((current) => ({
       ...current,
       accounts: delta < 0
         ? current.accounts.map((item) => item.id === accountId
@@ -238,11 +461,175 @@ export default function App() {
         id: crypto.randomUUID(),
         goalName: goal.name,
         accountName: account.name,
+        accountId,
+        goalId: goal.id,
         amount: delta,
         date: new Date().toLocaleDateString(),
+        kind: delta > 0 ? 'allocation' : 'spend',
       }, ...current.logs.slice(0, 19)],
     }));
     return true;
+  };
+
+  const updateGoal = (id: string, changes: Partial<Goal>) => {
+    setData((current) => ({
+      ...current,
+      lastTransaction: undefined,
+      goals: current.goals.map((goal) => goal.id === id ? { ...goal, ...changes } : goal),
+    }));
+  };
+
+  const addSchedule = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = scheduleName.trim() || (scheduleGoalId
+      ? data.goals.find((goal) => goal.id === scheduleGoalId)?.name ?? 'Goal deposit'
+      : 'Recurring deposit');
+    const amount = Number(scheduleAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || !activeScheduleAccountId || !scheduleNextDate) {
+      setScheduleError('Choose an account, date, and amount greater than zero.');
+      return;
+    }
+
+    setData((current) => ({
+      ...current,
+      lastTransaction: undefined,
+      schedules: [...current.schedules, {
+        id: crypto.randomUUID(),
+        name,
+        amount,
+        accountId: activeScheduleAccountId,
+        frequency: scheduleFrequency,
+        nextDate: scheduleNextDate,
+        goalId: scheduleGoalId || undefined,
+        active: true,
+      }],
+    }));
+    setScheduleName('');
+    setScheduleAmount('');
+    setScheduleError('');
+  };
+
+  const saveScheduleEdit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!scheduleEdit) return;
+    const amount = Number(scheduleEdit.amount);
+    if (
+      !scheduleEdit.name.trim()
+      || !Number.isFinite(amount)
+      || amount <= 0
+      || !data.accounts.some((account) => account.id === scheduleEdit.accountId)
+      || !scheduleEdit.nextDate
+      || (scheduleEdit.goalId && !data.goals.some((goal) => goal.id === scheduleEdit.goalId))
+    ) {
+      setScheduleError('Enter a name, valid amount, account, and next reminder date.');
+      return;
+    }
+
+    setData((current) => ({
+      ...current,
+      lastTransaction: undefined,
+      schedules: current.schedules.map((schedule) => schedule.id === scheduleEdit.id
+        ? {
+          ...schedule,
+          name: scheduleEdit.name.trim(),
+          amount,
+          accountId: scheduleEdit.accountId,
+          frequency: scheduleEdit.frequency,
+          nextDate: scheduleEdit.nextDate,
+          goalId: scheduleEdit.goalId || undefined,
+        }
+        : schedule),
+    }));
+    setScheduleEdit(null);
+    setScheduleError('');
+  };
+
+  const recordScheduledDeposit = (schedule: RecurringSchedule) => {
+    const account = data.accounts.find((item) => item.id === schedule.accountId);
+    if (!account || schedule.nextDate > localDateKey()) return;
+    const goal = schedule.goalId ? data.goals.find((item) => item.id === schedule.goalId) : undefined;
+    const log: LogEntry = {
+      id: crypto.randomUUID(),
+      goalName: goal?.name ?? schedule.name,
+      accountName: account.name,
+      accountId: account.id,
+      goalId: goal?.id,
+      amount: schedule.amount,
+      date: new Date().toLocaleDateString(),
+      kind: goal ? 'allocation' : 'deposit',
+      detail: `Scheduled ${schedule.frequency.replace('_', '/')}`,
+    };
+    commitTransaction((current) => ({
+      ...current,
+      accounts: current.accounts.map((item) => item.id === account.id
+        ? { ...item, balance: item.balance + schedule.amount }
+        : item),
+      goals: goal
+        ? current.goals.map((item) => item.id === goal.id
+          ? {
+            ...item,
+            saved: item.saved + schedule.amount,
+            balances: { ...item.balances, [account.id]: (item.balances[account.id] ?? 0) + schedule.amount },
+          }
+          : item)
+        : current.goals,
+      logs: [log, ...current.logs.slice(0, 19)],
+      schedules: current.schedules.map((item) => item.id === schedule.id
+        ? { ...item, nextDate: nextScheduleDate(item.nextDate, item.frequency) }
+        : item),
+    }));
+  };
+
+  const transferBetweenAccounts = (event: React.FormEvent) => {
+    event.preventDefault();
+    const amount = Number(transferAmount);
+    const source = data.accounts.find((account) => account.id === activeTransferFromId);
+    const destination = data.accounts.find((account) => account.id === activeTransferToId);
+    if (
+      !source
+      || !destination
+      || source.id === destination.id
+      || !Number.isFinite(amount)
+      || amount <= 0
+      || amount > availableForAccount(source.id)
+    ) {
+      setTransferError("Choose two different accounts and enter an amount within the source account's available balance.");
+      return;
+    }
+
+    commitTransaction((current) => ({
+      ...current,
+      accounts: current.accounts.map((account) => account.id === source.id
+        ? { ...account, balance: account.balance - amount }
+        : account.id === destination.id
+          ? { ...account, balance: account.balance + amount }
+          : account),
+      logs: [
+        {
+          id: crypto.randomUUID(),
+          goalName: `Transfer to ${destination.name}`,
+          accountName: source.name,
+          accountId: source.id,
+          amount: -amount,
+          date: new Date().toLocaleDateString(),
+          kind: 'transfer',
+          detail: `To ${destination.name}`,
+        },
+        {
+          id: crypto.randomUUID(),
+          goalName: `Transfer from ${source.name}`,
+          accountName: destination.name,
+          accountId: destination.id,
+          amount,
+          date: new Date().toLocaleDateString(),
+          kind: 'transfer',
+          detail: `From ${source.name}`,
+        },
+        ...current.logs.slice(0, 18),
+      ],
+    }));
+    setTransferAmount('');
+    setTransferError('');
   };
 
   const addMoney = (event: React.FormEvent, accountId: string) => {
@@ -252,7 +639,7 @@ export default function App() {
     const account = data.accounts.find((item) => item.id === accountId);
     if (!account) return;
 
-    setData((current) => ({
+    commitTransaction((current) => ({
       ...current,
       accounts: current.accounts.map((item) => item.id === accountId
         ? { ...item, balance: item.balance + amount }
@@ -261,8 +648,10 @@ export default function App() {
         id: crypto.randomUUID(),
         goalName: 'Money added',
         accountName: account.name,
+        accountId,
         amount,
         date: new Date().toLocaleDateString(),
+        kind: 'deposit',
       }, ...current.logs.slice(0, 19)],
     }));
     setMoneyAmounts((current) => ({ ...current, [accountId]: '' }));
@@ -271,12 +660,9 @@ export default function App() {
   const spendMoney = (accountId: string) => {
     const amount = Number(moneyAmounts[accountId]);
     const account = data.accounts.find((item) => item.id === accountId);
-    const allocated = data.buckets
-      .filter((bucket) => bucket.accountId === accountId)
-      .reduce((sum, bucket) => sum + bucket.saved, 0);
-    if (!account || !Number.isFinite(amount) || amount <= 0 || amount > account.balance - allocated) return;
+    if (!account || !Number.isFinite(amount) || amount <= 0 || amount > availableForAccount(accountId)) return;
 
-    setData((current) => ({
+    commitTransaction((current) => ({
       ...current,
       accounts: current.accounts.map((item) => item.id === accountId
         ? { ...item, balance: item.balance - amount }
@@ -285,8 +671,10 @@ export default function App() {
         id: crypto.randomUUID(),
         goalName: 'Money spent',
         accountName: account.name,
+        accountId,
         amount: -amount,
         date: new Date().toLocaleDateString(),
+        kind: 'spend',
       }, ...current.logs.slice(0, 19)],
     }));
     setMoneyAmounts((current) => ({ ...current, [accountId]: '' }));
@@ -300,42 +688,50 @@ export default function App() {
       setBucketError('Enter a bucket name and an amount greater than zero.');
       return;
     }
+    if (bucketReserveRemaining && amount > availableForAccount(activeBucketAccountId)) {
+      setBucketError('There is not enough available money to reserve this planned spend.');
+      return;
+    }
 
     setData((current) => ({
       ...current,
+      lastTransaction: undefined,
       buckets: [...current.buckets, {
         id: crypto.randomUUID(),
         name,
         amount,
         saved: 0,
+        spent: 0,
         accountId: activeBucketAccountId,
+        dueDate: bucketDueDate || undefined,
+        reserveRemaining: bucketReserveRemaining,
+        category: bucketCategory.trim(),
       }],
     }));
     setBucketName('');
     setBucketAmount('');
+    setBucketDueDate('');
+    setBucketCategory('');
+    setBucketReserveRemaining(false);
     setBucketError('');
   };
 
   const updateBucketFunds = (bucket: SpendBucket, delta: number): boolean => {
     const account = data.accounts.find((item) => item.id === bucket.accountId);
-    const bucketAllocations = data.buckets
-      .filter((item) => item.accountId === bucket.accountId)
-      .reduce((sum, item) => sum + item.saved, 0);
-    const goalAllocations = data.goals
-      .reduce((sum, goal) => sum + (goal.balances[bucket.accountId] ?? 0), 0);
     const amount = Math.abs(delta);
+    const accountAvailable = availableForAccount(bucket.accountId);
     if (
       !account
       || !Number.isFinite(delta)
       || delta === 0
       || (delta > 0 && (
         amount > bucket.amount - bucket.saved
-        || amount > account.balance - bucketAllocations - goalAllocations
+        || (!bucket.reserveRemaining && amount > accountAvailable)
       ))
       || (delta < 0 && amount > bucket.saved)
     ) return false;
 
-    setData((current) => ({
+    commitTransaction((current) => ({
       ...current,
       accounts: delta < 0
         ? current.accounts.map((item) => item.id === bucket.accountId
@@ -343,17 +739,22 @@ export default function App() {
           : item)
         : current.accounts,
       buckets: current.buckets.map((item) => item.id === bucket.id
-        ? { ...item, saved: item.saved + delta }
+        ? {
+          ...item,
+          saved: item.saved + delta,
+          spent: item.spent + (delta < 0 ? amount : 0),
+        }
         : item),
-      ...(delta < 0 ? {
-        logs: [{
+      logs: [{
           id: crypto.randomUUID(),
           goalName: bucket.name,
           accountName: account.name,
+          accountId: bucket.accountId,
+          bucketId: bucket.id,
           amount: delta,
           date: new Date().toLocaleDateString(),
+          kind: delta < 0 ? 'spend' : 'allocation',
         }, ...current.logs.slice(0, 19)],
-      } : {}),
     }));
     return true;
   };
@@ -387,15 +788,32 @@ export default function App() {
             allocatedByAccount.set(accountId, (allocatedByAccount.get(accountId) ?? 0) + amount);
           }
         }
-        const normalizedAccounts = accounts.map((account) => ({
+        const goalFundedAccounts = accounts.map((account) => ({
           ...account,
           balance: Math.max(account.balance, allocatedByAccount.get(account.id) ?? 0),
+        }));
+        const buckets = normalizeBuckets(parsed.buckets, goalFundedAccounts);
+        const bucketSavedByAccount = new Map<string, number>();
+        for (const bucket of buckets) {
+          bucketSavedByAccount.set(
+            bucket.accountId,
+            (bucketSavedByAccount.get(bucket.accountId) ?? 0) + bucket.saved,
+          );
+        }
+        const normalizedAccounts = goalFundedAccounts.map((account) => ({
+          ...account,
+          balance: Math.max(
+            account.balance,
+            (allocatedByAccount.get(account.id) ?? 0) + (bucketSavedByAccount.get(account.id) ?? 0),
+          ),
         }));
         setData({
           accounts: normalizedAccounts,
           goals,
           logs: parsed.logs,
-          buckets: normalizeBuckets(parsed.buckets, normalizedAccounts),
+          buckets,
+          schedules: normalizeSchedules(parsed.schedules, normalizedAccounts, goals),
+          hideAmounts: parsed.hideAmounts === true,
         });
       } catch {
         window.alert('Invalid backup JSON file.');
@@ -416,6 +834,17 @@ export default function App() {
           </div>
         </div>
         <div className="header-actions">
+          <button
+            className="quiet-button"
+            type="button"
+            aria-pressed={data.hideAmounts}
+            onClick={() => setData((current) => ({ ...current, hideAmounts: !current.hideAmounts }))}
+          >
+            {data.hideAmounts ? 'Show amounts' : 'Hide amounts'}
+          </button>
+          {data.lastTransaction && (
+            <button className="quiet-button" type="button" onClick={undoLastTransaction}>Undo</button>
+          )}
           <button className="quiet-button" type="button" onClick={exportBackup}>Export</button>
           <button className="quiet-button" type="button" onClick={() => fileInputRef.current?.click()}>Import</button>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={importBackup} hidden />
@@ -425,8 +854,10 @@ export default function App() {
       <section className="summary-card" aria-label="Savings overview">
         <div>
           <p className="section-kicker">TOTAL SAVED</p>
-          <p className="total-amount">₱{totalSaved.toLocaleString()}</p>
-          <p className="summary-caption">Across {data.goals.length} {data.goals.length === 1 ? 'goal' : 'goals'}</p>
+          <p className="total-amount">{formattedAmount(totalSaved)}</p>
+          <p className="summary-caption">
+            {formattedAmount(totalSetAside)} set aside · {formattedAmount(totalAvailable)} free across {data.accounts.length} {data.accounts.length === 1 ? 'account' : 'accounts'}
+          </p>
         </div>
         <div className="summary-mark" aria-hidden="true">₱</div>
       </section>
@@ -441,19 +872,14 @@ export default function App() {
         </div>
         <div className="account-list">
           {data.accounts.map((account) => {
-            const bucketAllocations = data.buckets
-              .filter((bucket) => bucket.accountId === account.id)
-              .reduce((sum, bucket) => sum + bucket.saved, 0);
-            const goalAllocations = data.goals
-              .reduce((sum, goal) => sum + (goal.balances[account.id] ?? 0), 0);
-            const allocated = bucketAllocations + goalAllocations;
+            const allocated = reservedForAccount(account.id);
             const enteredAmount = Number(moneyAmounts[account.id] ?? '');
             return (
               <div className="account-entry" key={account.id}>
                 <div className="account-row">
                   <span className="account-dot" aria-hidden="true" />
                   <span className="account-name">{account.name}</span>
-                  <span className="account-total">₱{account.balance.toLocaleString()}</span>
+                  <span className="account-total">{formattedAmount(account.balance)}</span>
                   <button
                     className="remove-account"
                     type="button"
@@ -465,7 +891,7 @@ export default function App() {
                   </button>
                 </div>
                 <p className="account-balance-note">
-                  ₱{Math.max(0, account.balance - allocated).toLocaleString()} available · ₱{allocated.toLocaleString()} set aside
+                  {formattedAmount(Math.max(0, account.balance - allocated))} available · {formattedAmount(allocated)} set aside
                 </p>
                 <form className="account-money-form" onSubmit={(event) => addMoney(event, account.id)}>
                   <input
@@ -495,6 +921,13 @@ export default function App() {
                     Spend
                   </button>
                 </form>
+                <details className="entity-history">
+                  <summary>Account activity ({data.logs.filter((log) => log.accountId === account.id).length})</summary>
+                  <ActivityList
+                    logs={data.logs.filter((log) => log.accountId === account.id)}
+                    hideAmounts={data.hideAmounts}
+                  />
+                </details>
               </div>
             );
           })}
@@ -513,7 +946,42 @@ export default function App() {
           <button className="primary-button" type="submit">Add account</button>
         </form>
         {accountError && <p className="form-error" role="alert">{accountError}</p>}
-        <p className="helper-text">Money set aside in a bucket remains part of this account until you spend it.</p>
+        {data.accounts.length > 1 && (
+          <form className="transfer-form" onSubmit={transferBetweenAccounts}>
+            <p className="field-label">Transfer available money between accounts</p>
+            <select
+              className="input-field"
+              aria-label="Transfer from account"
+              value={activeTransferFromId}
+              onChange={(event) => setTransferFromId(event.target.value)}
+            >
+              {data.accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}
+            </select>
+            <select
+              className="input-field"
+              aria-label="Transfer to account"
+              value={activeTransferToId}
+              onChange={(event) => setTransferToId(event.target.value)}
+            >
+              {data.accounts.filter((account) => account.id !== activeTransferFromId)
+                .map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}
+            </select>
+            <input
+              className="input-field"
+              type="number"
+              min="0.01"
+              step="any"
+              required
+              aria-label="Transfer amount"
+              placeholder="Amount ₱"
+              value={transferAmount}
+              onChange={(event) => setTransferAmount(event.target.value)}
+            />
+            <button className="primary-button" type="submit">Transfer</button>
+          </form>
+        )}
+          {transferError && <p className="form-error" role="alert">{transferError}</p>}
+        <p className="helper-text">Money set aside in a goal or bucket remains in this account until you spend it.</p>
         <p className="helper-text">Removing an account transfers its balance and buckets to the first remaining account.</p>
 
       <div className="account-buckets">
@@ -523,7 +991,7 @@ export default function App() {
             <h3>Your spending buckets</h3>
           </div>
           <span className="account-count">
-            ₱{data.buckets.reduce((sum, bucket) => sum + bucket.saved, 0).toLocaleString()} set aside
+            {formattedAmount(data.buckets.reduce((sum, bucket) => sum + bucket.saved, 0))} set aside
           </span>
         </div>
         <form className="add-bucket-form" onSubmit={addBucket}>
@@ -557,6 +1025,28 @@ export default function App() {
               <option value={account.id} key={account.id}>{account.name}</option>
             ))}
           </select>
+          <input
+            className="input-field"
+            type="date"
+            aria-label="Bucket due date"
+            value={bucketDueDate}
+            onChange={(event) => setBucketDueDate(event.target.value)}
+          />
+          <input
+            className="input-field"
+            aria-label="Bucket category"
+            placeholder="Category (optional)"
+            value={bucketCategory}
+            onChange={(event) => setBucketCategory(event.target.value)}
+          />
+          <label className="reserve-toggle">
+            <input
+              type="checkbox"
+              checked={bucketReserveRemaining}
+              onChange={(event) => setBucketReserveRemaining(event.target.checked)}
+            />
+            Reserve remaining amount
+          </label>
           <button className="primary-button" type="submit">Add bucket</button>
         </form>
         {bucketError && <p className="form-error" role="alert">{bucketError}</p>}
@@ -565,25 +1055,31 @@ export default function App() {
           <div className="bucket-list">
             {data.buckets.map((bucket) => {
               const account = data.accounts.find((item) => item.id === bucket.accountId);
-              const bucketAllocations = data.buckets
-                .filter((item) => item.accountId === bucket.accountId)
-                .reduce((sum, item) => sum + item.saved, 0);
-              const goalAllocations = data.goals
-                .reduce((sum, goal) => sum + (goal.balances[bucket.accountId] ?? 0), 0);
-              const available = (account?.balance ?? 0) - bucketAllocations - goalAllocations;
+              const available = availableForAccount(bucket.accountId);
               const remaining = bucket.amount - bucket.saved;
               const bucketAmountValue = Number(bucketMoneyAmounts[bucket.id] ?? '');
               const canFund = bucketAmountValue > 0
                 && bucketAmountValue <= remaining
-                && bucketAmountValue <= available;
+                && (bucket.reserveRemaining === true || bucketAmountValue <= available);
               const canSpend = bucketAmountValue > 0 && bucketAmountValue <= bucket.saved;
               const pct = Math.min(100, Math.round((bucket.saved / bucket.amount) * 100));
+              const daysToDue = bucket.dueDate
+                ? Math.ceil(
+                  (new Date(`${bucket.dueDate}T00:00:00`).getTime()
+                    - new Date(new Date().toDateString()).getTime()) / 86400000,
+                )
+                : undefined;
               return (
-                <div className="bucket-row" key={bucket.id}>
+                <div className={`bucket-row bucket-color-${bucket.color ?? 'blue'}`} key={bucket.id}>
                   <div className="bucket-content">
                     <div className="bucket-description">
                       <strong>{bucket.name}</strong>
-                      <span>{account?.name ?? 'Account'} · ₱{bucket.saved.toLocaleString()} of ₱{bucket.amount.toLocaleString()}</span>
+                      <span>
+                        {account?.name ?? 'Account'} · {formattedAmount(bucket.saved)} of {formattedAmount(bucket.amount)}
+                        {bucket.category ? ` · ${bucket.category}` : ''}
+                        {bucket.dueDate ? ` · Due ${bucket.dueDate}${daysToDue !== undefined && daysToDue < 0 ? ' · Overdue' : daysToDue !== undefined && daysToDue <= 7 ? ' · Due soon' : ''}` : ''}
+                      </span>
+                      {bucket.reserveRemaining && <span className="reserve-badge">Remaining funds reserved</span>}
                     </div>
                     <div
                       className="progress-track bucket-progress"
@@ -635,6 +1131,13 @@ export default function App() {
                         Spend
                       </button>
                     </div>
+                    <details className="entity-history">
+                      <summary>Bucket activity ({data.logs.filter((log) => log.bucketId === bucket.id).length})</summary>
+                      <ActivityList
+                        logs={data.logs.filter((log) => log.bucketId === bucket.id)}
+                        hideAmounts={data.hideAmounts}
+                      />
+                    </details>
                   </div>
                   <div className="bucket-actions">
                     <button
@@ -644,6 +1147,7 @@ export default function App() {
                       title="Remove bucket"
                       onClick={() => setData((current) => ({
                         ...current,
+                        lastTransaction: undefined,
                         buckets: current.buckets.filter((item) => item.id !== bucket.id),
                       }))}
                     >
@@ -660,6 +1164,216 @@ export default function App() {
       </div>
       </section>
 
+      <section className="panel schedule-panel">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">DEPOSIT REMINDERS</p>
+            <h2>Recurring deposits</h2>
+          </div>
+          <span className="account-count">Reminders only</span>
+        </div>
+        <form className="schedule-form" onSubmit={addSchedule}>
+          <input
+            className="input-field"
+            aria-label="Schedule name"
+            placeholder="Deposit reminder"
+            value={scheduleName}
+            onChange={(event) => setScheduleName(event.target.value)}
+          />
+          <input
+            className="input-field"
+            type="number"
+            min="0.01"
+            step="any"
+            required
+            aria-label="Recurring deposit amount"
+            placeholder="Amount ₱"
+            value={scheduleAmount}
+            onChange={(event) => setScheduleAmount(event.target.value)}
+          />
+          <select
+            className="input-field"
+            aria-label="Deposit frequency"
+            value={scheduleFrequency}
+            onChange={(event) => setScheduleFrequency(event.target.value as ScheduleFrequency)}
+          >
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="payday_15">Every 15th</option>
+            <option value="payday_30">Every 30th / month end</option>
+            <option value="monthly">Monthly</option>
+          </select>
+          <select
+            className="input-field"
+            aria-label="Deposit account"
+            value={activeScheduleAccountId}
+            onChange={(event) => setScheduleAccountId(event.target.value)}
+          >
+            {data.accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}
+          </select>
+          <select
+            className="input-field"
+            aria-label="Deposit goal (optional)"
+            value={scheduleGoalId}
+            onChange={(event) => setScheduleGoalId(event.target.value)}
+          >
+            <option value="">Deposit to account only</option>
+            {data.goals.filter((goal) => goal.status === 'active')
+              .map((goal) => <option value={goal.id} key={goal.id}>{goal.name}</option>)}
+          </select>
+          <label className="schedule-date-label">
+            Next reminder
+            <input
+              className="input-field"
+              type="date"
+              required
+              value={scheduleNextDate}
+              onChange={(event) => setScheduleNextDate(event.target.value)}
+            />
+          </label>
+          <button className="primary-button" type="submit">Add reminder</button>
+        </form>
+        {scheduleError && <p className="form-error" role="alert">{scheduleError}</p>}
+        <p className="helper-text">Reminders do not move money automatically. Open Seybings and record each deposit when it happens.</p>
+        <div className="schedule-list">
+          {data.schedules.map((schedule) => {
+            const due = schedule.nextDate <= localDateKey();
+            const daysToSchedule = Math.ceil(
+              (parseLocalDate(schedule.nextDate).getTime() - parseLocalDate(localDateKey()).getTime()) / 86400000,
+            );
+            const scheduleGoal = schedule.goalId ? data.goals.find((goal) => goal.id === schedule.goalId) : undefined;
+            const account = data.accounts.find((item) => item.id === schedule.accountId);
+            return (
+              <div className="schedule-entry" key={schedule.id}>
+                <div className={`schedule-row${due ? ' is-due' : daysToSchedule <= 7 ? ' is-soon' : ''}`}>
+                  <div>
+                    <strong>{schedule.name}</strong>
+                    <span>{formattedAmount(schedule.amount)} · {schedule.frequency.replace('_', '/')} · {account?.name ?? 'Account'}{scheduleGoal ? ` → ${scheduleGoal.name}` : ''}</span>
+                    <span>{schedule.active
+                      ? due
+                        ? `Due ${schedule.nextDate}`
+                        : daysToSchedule <= 7
+                          ? `Due soon · ${schedule.nextDate}`
+                          : `Next ${schedule.nextDate}`
+                      : `Paused · ${schedule.nextDate}`}</span>
+                  </div>
+                  <div className="schedule-actions">
+                    {due && schedule.active && (
+                      <button className="action-button add-button" type="button" onClick={() => recordScheduledDeposit(schedule)}>
+                        Record deposit
+                      </button>
+                    )}
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      onClick={() => setScheduleEdit({
+                        id: schedule.id,
+                        name: schedule.name,
+                        amount: String(schedule.amount),
+                        accountId: schedule.accountId,
+                        frequency: schedule.frequency,
+                        nextDate: schedule.nextDate,
+                        goalId: schedule.goalId ?? '',
+                      })}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      onClick={() => setData((current) => ({
+                        ...current,
+                        lastTransaction: undefined,
+                        schedules: current.schedules.map((item) => item.id === schedule.id
+                          ? { ...item, active: !item.active }
+                          : item),
+                      }))}
+                    >
+                      {schedule.active ? 'Pause' : 'Resume'}
+                    </button>
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label={`Remove ${schedule.name} reminder`}
+                      onClick={() => {
+                        setData((current) => ({
+                          ...current,
+                          lastTransaction: undefined,
+                          schedules: current.schedules.filter((item) => item.id !== schedule.id),
+                        }));
+                        if (scheduleEdit?.id === schedule.id) setScheduleEdit(null);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+                {scheduleEdit?.id === schedule.id && (
+                  <form className="schedule-edit-form" onSubmit={saveScheduleEdit}>
+                    <input
+                      className="input-field"
+                      aria-label="Edit reminder name"
+                      required
+                      value={scheduleEdit.name}
+                      onChange={(event) => setScheduleEdit({ ...scheduleEdit, name: event.target.value })}
+                    />
+                    <input
+                      className="input-field"
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      aria-label="Edit reminder amount"
+                      required
+                      value={scheduleEdit.amount}
+                      onChange={(event) => setScheduleEdit({ ...scheduleEdit, amount: event.target.value })}
+                    />
+                    <select
+                      className="input-field"
+                      aria-label="Edit reminder account"
+                      value={scheduleEdit.accountId}
+                      onChange={(event) => setScheduleEdit({ ...scheduleEdit, accountId: event.target.value })}
+                    >
+                      {data.accounts.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+                    </select>
+                    <select
+                      className="input-field"
+                      aria-label="Edit reminder frequency"
+                      value={scheduleEdit.frequency}
+                      onChange={(event) => setScheduleEdit({ ...scheduleEdit, frequency: event.target.value as ScheduleFrequency })}
+                    >
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="payday_15">Every 15th</option>
+                      <option value="payday_30">Every 30th / month end</option>
+                      <option value="monthly">Monthly</option>
+                    </select>
+                    <select
+                      className="input-field"
+                      aria-label="Edit reminder goal"
+                      value={scheduleEdit.goalId}
+                      onChange={(event) => setScheduleEdit({ ...scheduleEdit, goalId: event.target.value })}
+                    >
+                      <option value="">Account only</option>
+                      {data.goals.map((goal) => <option value={goal.id} key={goal.id}>{goal.name}</option>)}
+                    </select>
+                    <input
+                      className="input-field"
+                      type="date"
+                      aria-label="Edit next reminder date"
+                      required
+                      value={scheduleEdit.nextDate}
+                      onChange={(event) => setScheduleEdit({ ...scheduleEdit, nextDate: event.target.value })}
+                    />
+                    <button className="primary-button" type="submit">Save reminder</button>
+                    <button className="quiet-button" type="button" onClick={() => setScheduleEdit(null)}>Cancel</button>
+                  </form>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       <section className="goals-section">
         <div className="section-heading">
           <div>
@@ -672,6 +1386,7 @@ export default function App() {
             className="input-field goal-name-input"
             placeholder="New goal name"
             aria-label="New goal name"
+            required
             value={newName}
             onChange={(event) => setNewName(event.target.value)}
           />
@@ -679,28 +1394,62 @@ export default function App() {
             className="input-field goal-target-input"
             type="number"
             inputMode="decimal"
-            min="0"
+            min="0.01"
+            step="any"
+            required
             placeholder="Target ₱"
             aria-label="Goal target amount"
             value={newTarget}
             onChange={(event) => setNewTarget(event.target.value)}
           />
+          <input
+            className="input-field goal-due-input"
+            type="date"
+            aria-label="Goal due date"
+            value={newGoalDueDate}
+            onChange={(event) => setNewGoalDueDate(event.target.value)}
+          />
           <button className="primary-button" type="submit">Add goal</button>
         </form>
 
         <div className="goal-list">
-          {data.goals.length > 0 ? data.goals.map((goal) => (
+          {data.goals.filter((goal) => !goal.status || goal.status === 'active').length > 0 ? data.goals
+            .filter((goal) => !goal.status || goal.status === 'active').map((goal) => (
             <GoalCard
               key={goal.id}
               goal={goal}
               accounts={data.accounts}
+              availableTotal={totalAvailable}
+              logs={data.logs.filter((log) => log.goalId === goal.id || (!log.goalId && log.goalName === goal.name))}
+              hideAmounts={data.hideAmounts}
               onUpdateBalance={updateGoalBalance}
+              onUpdateGoal={updateGoal}
               onDeleteGoal={deleteGoal}
             />
           )) : (
             <div className="empty-state">No goals yet. Add one above to get started.</div>
           )}
         </div>
+        {data.goals.some((goal) => goal.status && goal.status !== 'active') && (
+          <details className="inactive-goals">
+            <summary>Paused, completed, and archived goals</summary>
+            <div className="goal-list">
+              {data.goals.filter((goal) => goal.status && goal.status !== 'active').map((goal) => (
+                <GoalCard
+                  key={goal.id}
+                  goal={goal}
+                  accounts={data.accounts}
+                  availableTotal={totalAvailable}
+                  logs={data.logs.filter((log) => log.goalId === goal.id || (!log.goalId && log.goalName === goal.name))}
+                  hideAmounts={data.hideAmounts}
+                  onUpdateBalance={updateGoalBalance}
+                  onUpdateGoal={updateGoal}
+                  onDeleteGoal={deleteGoal}
+                />
+              ))}
+            </div>
+          </details>
+        )}
       </section>
 
       {data.logs.length > 0 && (
@@ -710,7 +1459,11 @@ export default function App() {
               <p className="section-kicker">LATEST UPDATES</p>
               <h2>Recent activity</h2>
             </div>
-            <button className="text-button" type="button" onClick={() => setData((current) => ({ ...current, logs: [] }))}>
+            <button className="text-button" type="button" onClick={() => setData((current) => ({
+              ...current,
+              logs: [],
+              lastTransaction: undefined,
+            }))}>
               Clear
             </button>
           </div>
