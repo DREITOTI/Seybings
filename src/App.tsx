@@ -52,9 +52,20 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+type InstallPlatform = 'ios' | 'android' | 'desktop' | 'other';
+
 function isAppRunningStandalone(): boolean {
   return window.matchMedia('(display-mode: standalone)').matches
     || ('standalone' in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+}
+
+function getInstallPlatform(): InstallPlatform {
+  const userAgent = navigator.userAgent;
+  if (/iPad|iPhone|iPod/.test(userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(userAgent)) return 'android';
+  if (/Macintosh|Windows|Linux|X11/i.test(userAgent)) return 'desktop';
+  return 'other';
 }
 
 function normalizeGoals(goals: BackupData['goals'], accounts: Account[]): Goal[] {
@@ -267,6 +278,7 @@ export default function App() {
   const [isAppInstalled, setIsAppInstalled] = useState(isAppRunningStandalone);
   const [showInstallBanner, setShowInstallBanner] = useState(() => !isAppRunningStandalone());
   const [showInstallInstructions, setShowInstallInstructions] = useState(false);
+  const [installError, setInstallError] = useState('');
   const [newName, setNewName] = useState('');
   const [newTarget, setNewTarget] = useState('');
   const [newGoalDueDate, setNewGoalDueDate] = useState('');
@@ -294,10 +306,19 @@ export default function App() {
   const [transferError, setTransferError] = useState('');
   const [scheduleError, setScheduleError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const installDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
+
+  useEffect(() => {
+    const dialog = installDialogRef.current;
+    if (showInstallInstructions && dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [showInstallInstructions]);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event: Event) => {
@@ -309,6 +330,7 @@ export default function App() {
       setInstallPrompt(null);
       setShowInstallBanner(false);
       setShowInstallInstructions(false);
+      setInstallError('');
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -337,10 +359,11 @@ export default function App() {
       } else {
         setShowInstallInstructions(true);
       }
-    } catch {
+    } catch (error) {
       setInstallPrompt(null);
       setShowInstallBanner(true);
       setShowInstallInstructions(true);
+      setInstallError(error instanceof Error ? error.message : 'The install prompt could not be opened.');
     }
   };
 
@@ -921,17 +944,10 @@ export default function App() {
             <p className="section-kicker">TAKE SEYBINGS WITH YOU</p>
             <strong>Add Seybings to your Home Screen</strong>
             <p>Open it like an app and keep using it offline after your first online visit.</p>
-            {showInstallInstructions && (
-              <p className="install-instructions">
-                iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen.
-                Android: open Chrome’s menu and choose Install app or Add to Home screen.
-                Desktop: use your browser’s Install option in the address bar or menu.
-              </p>
-            )}
           </div>
           <div className="install-banner-actions">
             <button className="primary-button" type="button" onClick={requestInstall}>
-              Install Seybings
+              {installPrompt ? 'Install Seybings' : getInstallPlatform() === 'ios' ? 'How to install' : 'Install Seybings'}
             </button>
             <button
               className="text-button install-dismiss-button"
@@ -943,6 +959,58 @@ export default function App() {
             </button>
           </div>
         </aside>
+      )}
+
+      {showInstallInstructions && !isAppInstalled && (
+        <dialog
+          ref={installDialogRef}
+          className="install-dialog"
+          aria-labelledby="install-dialog-title"
+          onCancel={() => setShowInstallInstructions(false)}
+        >
+            <p className="section-kicker">ADD SEYBINGS TO YOUR DEVICE</p>
+            <h2 id="install-dialog-title">
+              {getInstallPlatform() === 'ios' ? 'Install on iPhone or iPad' : 'Install Seybings'}
+            </h2>
+            {installError && <p className="install-dialog-error" role="alert">{installError}</p>}
+            {getInstallPlatform() === 'ios' ? (
+              <>
+                <p>Safari does not allow websites to open the install prompt automatically. Add Seybings from Safari’s Share menu:</p>
+                <ol>
+                  <li>Open this page in <strong>Safari</strong>.</li>
+                  <li>Tap the <strong>Share</strong> button.</li>
+                  <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+                </ol>
+              </>
+            ) : getInstallPlatform() === 'android' ? (
+              <>
+                <p>If the browser install prompt is unavailable, install Seybings from Chrome:</p>
+                <ol>
+                  <li>Open this page in <strong>Chrome</strong>.</li>
+                  <li>Tap the <strong>⋮</strong> menu.</li>
+                  <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+                </ol>
+              </>
+            ) : (
+              <>
+                <p>If the browser install prompt is unavailable, use your browser’s install option:</p>
+                <ol>
+                  <li>Open the browser menu or address bar.</li>
+                  <li>Choose <strong>Install Seybings</strong> or <strong>Install app</strong>.</li>
+                </ol>
+              </>
+            )}
+            <button
+              className="quiet-button install-dialog-close"
+              type="button"
+              onClick={() => {
+                setShowInstallInstructions(false);
+                setInstallError('');
+              }}
+            >
+              Close
+            </button>
+        </dialog>
       )}
 
       <section className="summary-card" aria-label="Savings overview">

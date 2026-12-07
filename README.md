@@ -58,7 +58,7 @@ Export a backup regularly, especially before changing devices or browsers. Impor
 
 Seybings is a web app that can be installed from its website; it is not an App Store or Google Play download. Open [Seybings](https://savings-jars-ten.vercel.app) on the device where you want to use it, then follow the instructions for that device.
 
-When Seybings is not installed, the app shows an install suggestion and an **Install** button. Supported browsers open their native install prompt after you tap it. Browsers that do not support that prompt show the manual Home Screen steps below; browsers do not allow websites to force the install prompt on page load.
+When Seybings is not installed, the app shows an install suggestion and an **Install** button. Supported browsers such as Chrome on Android open their native install prompt after you tap it. On iPhone and iPad, the button shows the Safari Home Screen steps because iOS does not let websites open an install prompt directly. Browsers do not allow websites to force the install prompt on page load.
 
 ### 🍎 iPhone or iPad
 

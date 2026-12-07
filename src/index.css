@@ -367,10 +367,6 @@ button {
   line-height: 1.5;
 }
 
-.install-banner-copy .install-instructions {
-  color: #c0d0df;
-}
-
 .install-banner-actions {
   display: grid;
   flex-shrink: 0;
@@ -382,6 +378,63 @@ button {
   padding: 4px 8px;
   color: #91a5ba;
   font-size: 10px;
+}
+
+.install-dialog {
+  width: min(100% - 32px, 430px);
+  max-height: min(80vh, 560px);
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid rgba(126, 158, 190, 0.24);
+  border-radius: 18px;
+  background: #142438;
+  color: #eef4fb;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45);
+}
+
+.install-dialog::backdrop {
+  background: rgba(3, 8, 15, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.install-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+}
+
+.install-dialog > p:not(.section-kicker) {
+  margin: 0 0 12px;
+  color: #b7c8d8;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.install-dialog ol {
+  display: grid;
+  gap: 9px;
+  margin: 0 0 18px;
+  padding-left: 22px;
+  color: #d3deeb;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.install-dialog strong {
+  color: #ffffff;
+}
+
+.install-dialog-error {
+  padding: 10px;
+  border: 1px solid rgba(255, 130, 144, 0.25);
+  border-radius: 9px;
+  background: rgba(255, 91, 112, 0.1);
+  color: #ff9aa5 !important;
+}
+
+.install-dialog-close {
+  display: block;
+  margin-left: auto;
 }
 
 .helper-text {
