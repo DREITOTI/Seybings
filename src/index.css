@@ -51,7 +51,7 @@ button {
 .brand,
 .header-actions,
 .section-heading,
-.goal-heading,
+.goal-card-header,
 .goal-heading-actions,
 .account-row,
 .activity-row {
@@ -195,6 +195,12 @@ button {
   letter-spacing: -0.025em;
 }
 
+.section-heading h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 720;
+}
+
 .account-count {
   color: #8095aa;
   font-size: 11px;
@@ -204,6 +210,11 @@ button {
   display: grid;
   gap: 7px;
   margin-bottom: 12px;
+}
+
+.account-entry {
+  display: grid;
+  gap: 7px;
 }
 
 .account-row {
@@ -228,6 +239,36 @@ button {
   flex: 1;
   font-size: 13px;
   font-weight: 650;
+}
+
+.account-total {
+  color: #e5f4fb;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.account-balance-note {
+  margin: -2px 0 0;
+  padding-left: 27px;
+  color: #8296ab;
+  font-size: 10px;
+}
+
+.account-money-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 7px;
+  padding-left: 27px;
+}
+
+.account-money-form .input-field {
+  flex: 1;
+  padding: 8px 10px;
+}
+
+.account-money-form .quiet-button {
+  padding: 8px 10px;
 }
 
 .remove-account,
@@ -264,7 +305,8 @@ button {
 }
 
 .add-account-form,
-.add-goal-form {
+.add-goal-form,
+.add-bucket-form {
   display: flex;
   gap: 8px;
 }
@@ -313,6 +355,109 @@ button {
   margin-bottom: 13px;
 }
 
+.account-buckets {
+  margin-top: 21px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(139, 171, 199, 0.12);
+}
+
+.account-buckets .section-heading {
+  margin-bottom: 12px;
+}
+
+.add-bucket-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px minmax(110px, 0.65fr) auto;
+}
+
+.bucket-name-input {
+  min-width: 0;
+}
+
+.bucket-amount-input,
+.bucket-account-select {
+  min-width: 0;
+  width: 100%;
+}
+
+.bucket-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.bucket-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 58px;
+  padding: 9px 10px;
+  border: 1px solid rgba(140, 171, 201, 0.1);
+  border-radius: 10px;
+  background: rgba(8, 18, 30, 0.34);
+}
+
+.bucket-content {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+.bucket-description {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.bucket-description strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bucket-description span {
+  color: #8296ab;
+  font-size: 10px;
+}
+
+.bucket-progress {
+  margin: 0;
+}
+
+.bucket-fund-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+
+.bucket-fund-actions .input-field {
+  width: 100%;
+  padding: 8px 9px;
+}
+
+.bucket-fund-actions .action-button {
+  padding: 8px 9px;
+  font-size: 11px;
+}
+
+.bucket-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+}
+
+.bucket-empty-state {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px dashed #31455b;
+  border-radius: 12px;
+  color: #8da1b7;
+  font-size: 12px;
+  text-align: center;
+}
+
 .goal-name-input {
   flex: 2;
 }
@@ -331,21 +476,44 @@ button {
   padding: 17px;
 }
 
-.goal-heading {
-  align-items: flex-start;
+.goal-card-header {
   gap: 8px;
-  margin-bottom: 12px;
 }
 
-.goal-heading h3 {
-  margin: 0 0 3px;
+.goal-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.goal-toggle:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid #40c4e9;
+  outline-offset: 4px;
+}
+
+.goal-toggle-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.goal-name {
   font-size: 16px;
   font-weight: 720;
   overflow-wrap: anywhere;
 }
 
 .goal-total {
-  margin: 0;
   color: #f3f7fb;
   font-size: 13px;
   font-weight: 680;
@@ -357,7 +525,26 @@ button {
 }
 
 .goal-heading-actions {
+  flex-shrink: 0;
+}
+
+.goal-toggle-meta {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
   gap: 7px;
+}
+
+.goal-chevron {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border: 1px solid rgba(139, 171, 199, 0.16);
+  border-radius: 8px;
+  color: #9aacc0;
+  font-size: 17px;
+  line-height: 1;
 }
 
 .goal-percent {
@@ -406,50 +593,12 @@ button {
   background: linear-gradient(90deg, #22c985, #4be2a5);
 }
 
-.account-balances {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-bottom: 13px;
+.goal-details[hidden] {
+  display: none;
 }
 
-.balance-chip {
-  display: flex;
-  flex: 1 1 110px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid rgba(139, 171, 199, 0.12);
-  border-radius: 9px;
-  background: rgba(9, 19, 31, 0.46);
-  font-size: 11px;
-}
-
-.balance-chip span {
-  overflow: hidden;
-  color: #9aacc0;
-  text-overflow: ellipsis;
-}
-
-.balance-chip strong {
-  color: #e5f4fb;
-  white-space: nowrap;
-}
-
-.field-label {
-  display: block;
-  margin-bottom: 6px;
-  color: #91a5ba;
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.account-select {
-  width: 100%;
-  margin-bottom: 9px;
-  padding: 9px 11px;
+.goal-details .progress-track {
+  margin-top: 4px;
 }
 
 .preset-actions {
@@ -486,6 +635,11 @@ button {
   font-size: 12px;
   font-weight: 750;
   white-space: nowrap;
+}
+
+.action-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .add-button {
@@ -619,6 +773,18 @@ button {
   .add-goal-form {
     display: grid;
     grid-template-columns: 1fr 1fr auto;
+  }
+
+  .add-bucket-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .bucket-name-input {
+    grid-column: 1 / -1;
+  }
+
+  .add-bucket-form .primary-button {
+    grid-column: 1 / -1;
   }
 
   .goal-name-input,

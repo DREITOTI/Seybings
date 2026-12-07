@@ -1,6 +1,15 @@
 export interface Account {
   id: string;
   name: string;
+  balance: number;
+}
+
+export interface SpendBucket {
+  id: string;
+  name: string;
+  amount: number;
+  saved: number;
+  accountId: string;
 }
 
 export interface Goal {
@@ -8,7 +17,6 @@ export interface Goal {
   name: string;
   target: number;
   saved: number;
-  balances: Record<string, number>;
 }
 
 export interface LogEntry {
@@ -20,7 +28,8 @@ export interface LogEntry {
 }
 
 export interface BackupData {
-  goals: Array<Omit<Goal, 'balances'> & { balances?: Record<string, number> }>;
+  goals: Array<Goal & { balances?: Record<string, number> }>;
   logs: LogEntry[];
-  accounts?: Account[];
+  accounts?: Array<Omit<Account, 'balance'> & { balance?: number }>;
+  buckets?: Array<Omit<SpendBucket, 'saved'> & { saved?: number }>;
 }

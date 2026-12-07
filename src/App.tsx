@@ -1,54 +1,96 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BackupData, Account, Goal, LogEntry } from './types';
+import type { BackupData, Account, Goal, LogEntry, SpendBucket } from './types';
 import { GoalCard } from './components/GoalCard';
 
 const STORAGE_KEY = 'seybings_v1';
 const LEGACY_STORAGE_KEY = 'personal_savings_v1';
-const DEFAULT_ACCOUNT: Account = { id: 'pbn', name: 'PBN' };
+const DEFAULT_ACCOUNT: Omit<Account, 'balance'> = { id: 'pbn', name: 'PBN' };
 
 const DEFAULT_GOALS: Goal[] = [
-  { id: '1', name: 'Emergency Fund', target: 10000, saved: 2500, balances: { [DEFAULT_ACCOUNT.id]: 2500 } },
-  { id: '2', name: 'New Gear', target: 5000, saved: 1200, balances: { [DEFAULT_ACCOUNT.id]: 1200 } },
+  { id: '1', name: 'Emergency Fund', target: 10000, saved: 2500 },
+  { id: '2', name: 'New Gear', target: 5000, saved: 1200 },
 ];
 
 interface SavingsData {
   accounts: Account[];
   goals: Goal[];
   logs: LogEntry[];
+  buckets: SpendBucket[];
 }
 
-function normalizeGoals(goals: BackupData['goals'], accounts: Account[]): Goal[] {
-  const accountIds = new Set(accounts.map((account) => account.id));
+function normalizeGoals(goals: BackupData['goals']): Goal[] {
   return goals.map((goal) => {
-    const balances = Object.fromEntries(
-      Object.entries(goal.balances ?? {})
-        .filter(([id, amount]) => accountIds.has(id) && Number.isFinite(amount) && amount >= 0),
-    );
-
-    if (goal.balances === undefined && accounts[0]) {
-      balances[accounts[0].id] = Number.isFinite(goal.saved) && goal.saved > 0 ? goal.saved : 0;
-    }
-
-    const saved = Object.values(balances).reduce((sum, amount) => sum + amount, 0);
-    return { ...goal, saved, balances };
+    const savedFromLegacyBalances = Object.values(goal.balances ?? {})
+      .filter((amount) => Number.isFinite(amount) && amount >= 0)
+      .reduce((sum, amount) => sum + amount, 0);
+    const saved = goal.balances && Object.keys(goal.balances).length > 0
+      ? savedFromLegacyBalances
+      : Number.isFinite(goal.saved) && goal.saved >= 0
+        ? goal.saved
+        : 0;
+    return { id: goal.id, name: goal.name, target: goal.target, saved };
   });
+}
+
+function normalizeAccounts(
+  accounts: BackupData['accounts'],
+  goals: Goal[],
+  legacyGoals: BackupData['goals'] = [],
+): Account[] {
+  const savedAccounts = Array.isArray(accounts)
+    ? accounts.filter((account) => account && typeof account.id === 'string' && typeof account.name === 'string')
+    : [];
+  const normalized = savedAccounts.map((account) => ({
+    id: account.id,
+    name: account.name,
+    balance: typeof account.balance === 'number' && Number.isFinite(account.balance) && account.balance >= 0
+      ? account.balance
+      : legacyGoals.some((goal) => goal.balances && Object.hasOwn(goal.balances, account.id))
+        ? legacyGoals.reduce((sum, goal) => sum + (goal.balances?.[account.id] ?? 0), 0)
+        : account.id === savedAccounts[0]?.id
+          ? goals.reduce((sum, goal) => sum + goal.saved, 0)
+          : 0,
+  }));
+  return normalized.length > 0
+    ? normalized
+    : [{
+      ...DEFAULT_ACCOUNT,
+      balance: goals.reduce((sum, goal) => sum + goal.saved, 0),
+    }];
+}
+
+function normalizeBuckets(buckets: BackupData['buckets'], accounts: Account[]): SpendBucket[] {
+  if (!Array.isArray(buckets)) return [];
+  const accountIds = new Set(accounts.map((account) => account.id));
+  return buckets.filter((bucket) => (
+    bucket
+    && typeof bucket.id === 'string'
+    && typeof bucket.name === 'string'
+    && Number.isFinite(bucket.amount)
+    && bucket.amount > 0
+    && accountIds.has(bucket.accountId)
+  )).map((bucket) => ({
+    ...bucket,
+    saved: typeof bucket.saved === 'number' && Number.isFinite(bucket.saved) && bucket.saved >= 0
+      ? Math.min(bucket.amount, bucket.saved)
+      : 0,
+  }));
 }
 
 function loadData(): SavingsData {
   const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
-  if (!raw) return { accounts: [DEFAULT_ACCOUNT], goals: DEFAULT_GOALS, logs: [] };
+  if (!raw) {
+    return { accounts: [{ ...DEFAULT_ACCOUNT, balance: 0 }], goals: DEFAULT_GOALS, logs: [], buckets: [] };
+  }
 
   const stored = JSON.parse(raw) as Partial<BackupData>;
-  const accounts = Array.isArray(stored.accounts) && stored.accounts.length > 0
-    ? stored.accounts.filter((account) => account && typeof account.id === 'string' && typeof account.name === 'string')
-    : [DEFAULT_ACCOUNT];
-
-  if (accounts.length === 0) accounts.push(DEFAULT_ACCOUNT);
-
+  const goals = Array.isArray(stored.goals) ? normalizeGoals(stored.goals) : DEFAULT_GOALS;
+  const normalizedAccounts = normalizeAccounts(stored.accounts, goals, stored.goals);
   return {
-    accounts,
-    goals: Array.isArray(stored.goals) ? normalizeGoals(stored.goals, accounts) : DEFAULT_GOALS,
+    accounts: normalizedAccounts,
+    goals,
     logs: Array.isArray(stored.logs) ? stored.logs : [],
+    buckets: normalizeBuckets(stored.buckets, normalizedAccounts),
   };
 }
 
@@ -57,6 +99,12 @@ export default function App() {
   const [newName, setNewName] = useState('');
   const [newTarget, setNewTarget] = useState('');
   const [newAccountName, setNewAccountName] = useState('');
+  const [moneyAmounts, setMoneyAmounts] = useState<Record<string, string>>({});
+  const [bucketName, setBucketName] = useState('');
+  const [bucketAmount, setBucketAmount] = useState('');
+  const [bucketMoneyAmounts, setBucketMoneyAmounts] = useState<Record<string, string>>({});
+  const [bucketAccountId, setBucketAccountId] = useState(data.accounts[0]?.id ?? '');
+  const [bucketError, setBucketError] = useState('');
   const [accountError, setAccountError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -65,6 +113,9 @@ export default function App() {
   }, [data]);
 
   const totalSaved = data.goals.reduce((sum, goal) => sum + goal.saved, 0);
+  const activeBucketAccountId = data.accounts.some((account) => account.id === bucketAccountId)
+    ? bucketAccountId
+    : data.accounts[0]?.id ?? '';
 
   const addGoal = (event: React.FormEvent) => {
     event.preventDefault();
@@ -78,7 +129,6 @@ export default function App() {
         name: newName.trim(),
         target,
         saved: 0,
-        balances: Object.fromEntries(current.accounts.map((account) => [account.id, 0])),
       }],
     }));
     setNewName('');
@@ -94,14 +144,10 @@ export default function App() {
       return;
     }
 
-    const account = { id: crypto.randomUUID(), name };
+    const account = { id: crypto.randomUUID(), name, balance: 0 };
     setData((current) => ({
       ...current,
       accounts: [...current.accounts, account],
-      goals: current.goals.map((goal) => ({
-        ...goal,
-        balances: { ...goal.balances, [account.id]: 0 },
-      })),
     }));
     setNewAccountName('');
     setAccountError('');
@@ -114,18 +160,18 @@ export default function App() {
     }
     const destination = data.accounts.find((item) => item.id !== account.id);
     if (!destination) return;
-    if (!window.confirm(`Remove ${account.name} and move its balances into ${destination.name}?`)) return;
+    if (!window.confirm(`Remove ${account.name} and move its money and buckets into ${destination.name}?`)) return;
 
     setData((current) => ({
       ...current,
-      accounts: current.accounts.filter((item) => item.id !== account.id),
-      goals: current.goals.map((goal) => {
-        const transferred = goal.balances[account.id] ?? 0;
-        const balances = { ...goal.balances };
-        delete balances[account.id];
-        balances[destination.id] = (balances[destination.id] ?? 0) + transferred;
-        return { ...goal, balances };
-      }),
+      buckets: current.buckets.map((bucket) => (
+        bucket.accountId === account.id ? { ...bucket, accountId: destination.id } : bucket
+      )),
+      accounts: current.accounts
+        .filter((item) => item.id !== account.id)
+        .map((item) => item.id === destination.id
+          ? { ...item, balance: item.balance + account.balance }
+          : item),
     }));
     setAccountError('');
   };
@@ -137,27 +183,129 @@ export default function App() {
     }));
   };
 
-  const updateBalance = (goal: Goal, accountId: string, delta: number): boolean => {
-    const available = goal.balances[accountId] ?? 0;
-    if (!Number.isFinite(delta) || delta === 0 || (delta < 0 && Math.abs(delta) > available)) return false;
-    const amount = Math.abs(delta);
-    const accountName = data.accounts.find((account) => account.id === accountId)?.name ?? 'Account';
+  const updateGoalBalance = (goal: Goal, delta: number): boolean => {
+    if (!Number.isFinite(delta) || delta === 0 || (delta < 0 && Math.abs(delta) > goal.saved)) return false;
 
     setData((current) => ({
       ...current,
       goals: current.goals.map((item) => {
         if (item.id !== goal.id) return item;
-        const balances = { ...item.balances, [accountId]: available + delta };
-        const saved = Object.values(balances).reduce((sum, balance) => sum + balance, 0);
-        return { ...item, saved, balances };
+        return { ...item, saved: item.saved + delta };
       }),
       logs: [{
         id: crypto.randomUUID(),
         goalName: goal.name,
-        accountName,
         amount: delta,
         date: new Date().toLocaleDateString(),
       }, ...current.logs.slice(0, 19)],
+    }));
+    return true;
+  };
+
+  const addMoney = (event: React.FormEvent, accountId: string) => {
+    event.preventDefault();
+    const amount = Number(moneyAmounts[accountId]);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const account = data.accounts.find((item) => item.id === accountId);
+    if (!account) return;
+
+    setData((current) => ({
+      ...current,
+      accounts: current.accounts.map((item) => item.id === accountId
+        ? { ...item, balance: item.balance + amount }
+        : item),
+      logs: [{
+        id: crypto.randomUUID(),
+        goalName: 'Money added',
+        accountName: account.name,
+        amount,
+        date: new Date().toLocaleDateString(),
+      }, ...current.logs.slice(0, 19)],
+    }));
+    setMoneyAmounts((current) => ({ ...current, [accountId]: '' }));
+  };
+
+  const spendMoney = (accountId: string) => {
+    const amount = Number(moneyAmounts[accountId]);
+    const account = data.accounts.find((item) => item.id === accountId);
+    const allocated = data.buckets
+      .filter((bucket) => bucket.accountId === accountId)
+      .reduce((sum, bucket) => sum + bucket.saved, 0);
+    if (!account || !Number.isFinite(amount) || amount <= 0 || amount > account.balance - allocated) return;
+
+    setData((current) => ({
+      ...current,
+      accounts: current.accounts.map((item) => item.id === accountId
+        ? { ...item, balance: item.balance - amount }
+        : item),
+      logs: [{
+        id: crypto.randomUUID(),
+        goalName: 'Money spent',
+        accountName: account.name,
+        amount: -amount,
+        date: new Date().toLocaleDateString(),
+      }, ...current.logs.slice(0, 19)],
+    }));
+    setMoneyAmounts((current) => ({ ...current, [accountId]: '' }));
+  };
+
+  const addBucket = (event: React.FormEvent) => {
+    event.preventDefault();
+    const name = bucketName.trim();
+    const amount = Number(bucketAmount);
+    if (!name || !Number.isFinite(amount) || amount <= 0) {
+      setBucketError('Enter a bucket name and an amount greater than zero.');
+      return;
+    }
+
+    setData((current) => ({
+      ...current,
+      buckets: [...current.buckets, {
+        id: crypto.randomUUID(),
+        name,
+        amount,
+        saved: 0,
+        accountId: activeBucketAccountId,
+      }],
+    }));
+    setBucketName('');
+    setBucketAmount('');
+    setBucketError('');
+  };
+
+  const updateBucketFunds = (bucket: SpendBucket, delta: number): boolean => {
+    const account = data.accounts.find((item) => item.id === bucket.accountId);
+    const allocated = data.buckets
+      .filter((item) => item.accountId === bucket.accountId)
+      .reduce((sum, item) => sum + item.saved, 0);
+    const amount = Math.abs(delta);
+    if (
+      !account
+      || !Number.isFinite(delta)
+      || delta === 0
+      || (delta > 0 && (amount > bucket.amount - bucket.saved || amount > account.balance - allocated))
+      || (delta < 0 && amount > bucket.saved)
+    ) return false;
+
+    setData((current) => ({
+      ...current,
+      accounts: delta < 0
+        ? current.accounts.map((item) => item.id === bucket.accountId
+          ? { ...item, balance: item.balance + delta }
+          : item)
+        : current.accounts,
+      buckets: current.buckets.map((item) => item.id === bucket.id
+        ? { ...item, saved: item.saved + delta }
+        : item),
+      ...(delta < 0 ? {
+        logs: [{
+          id: crypto.randomUUID(),
+          goalName: bucket.name,
+          accountName: account.name,
+          amount: delta,
+          date: new Date().toLocaleDateString(),
+        }, ...current.logs.slice(0, 19)],
+      } : {}),
     }));
     return true;
   };
@@ -183,13 +331,13 @@ export default function App() {
         if (!Array.isArray(parsed.goals) || !Array.isArray(parsed.logs)) {
           throw new Error('Backup is missing goals or activity data.');
         }
-        const accounts = Array.isArray(parsed.accounts) && parsed.accounts.length > 0
-          ? parsed.accounts
-          : [DEFAULT_ACCOUNT];
+        const goals = normalizeGoals(parsed.goals);
+        const normalizedAccounts = normalizeAccounts(parsed.accounts, goals, parsed.goals);
         setData({
-          accounts,
-          goals: normalizeGoals(parsed.goals, accounts),
+          accounts: normalizedAccounts,
+          goals,
           logs: parsed.logs,
+          buckets: normalizeBuckets(parsed.buckets, normalizedAccounts),
         });
       } catch {
         window.alert('Invalid backup JSON file.');
@@ -234,21 +382,61 @@ export default function App() {
           <span className="account-count">{data.accounts.length} {data.accounts.length === 1 ? 'account' : 'accounts'}</span>
         </div>
         <div className="account-list">
-          {data.accounts.map((account) => (
-            <div className="account-row" key={account.id}>
-              <span className="account-dot" aria-hidden="true" />
-              <span className="account-name">{account.name}</span>
-              <button
-                className="remove-account"
-                type="button"
-                onClick={() => removeAccount(account)}
-                aria-label={`Remove ${account.name} account`}
-                title={`Remove ${account.name}`}
-              >
-                Remove
-              </button>
-            </div>
-          ))}
+          {data.accounts.map((account) => {
+            const allocated = data.buckets
+              .filter((bucket) => bucket.accountId === account.id)
+              .reduce((sum, bucket) => sum + bucket.saved, 0);
+            const enteredAmount = Number(moneyAmounts[account.id] ?? '');
+            return (
+              <div className="account-entry" key={account.id}>
+                <div className="account-row">
+                  <span className="account-dot" aria-hidden="true" />
+                  <span className="account-name">{account.name}</span>
+                  <span className="account-total">₱{account.balance.toLocaleString()}</span>
+                  <button
+                    className="remove-account"
+                    type="button"
+                    onClick={() => removeAccount(account)}
+                    aria-label={`Remove ${account.name} account`}
+                    title={`Remove ${account.name}`}
+                  >
+                    Remove
+                  </button>
+                </div>
+                <p className="account-balance-note">
+                  ₱{Math.max(0, account.balance - allocated).toLocaleString()} available · ₱{allocated.toLocaleString()} set aside
+                </p>
+                <form className="account-money-form" onSubmit={(event) => addMoney(event, account.id)}>
+                  <input
+                    className="input-field"
+                    type="number"
+                    inputMode="decimal"
+                    min="0.01"
+                    step="any"
+                    required
+                    aria-label={`Amount to add or spend from ${account.name}`}
+                    placeholder="Amount"
+                    value={moneyAmounts[account.id] ?? ''}
+                    onChange={(event) => setMoneyAmounts((current) => ({
+                      ...current,
+                      [account.id]: event.target.value,
+                    }))}
+                  />
+                  <button className="quiet-button" type="submit">Add money</button>
+                  <button
+                    className="action-button spend-button"
+                    type="button"
+                    disabled={!Number.isFinite(enteredAmount)
+                      || enteredAmount <= 0
+                      || enteredAmount > account.balance - allocated}
+                    onClick={() => spendMoney(account.id)}
+                  >
+                    Spend
+                  </button>
+                </form>
+              </div>
+            );
+          })}
         </div>
         <form className="add-account-form" onSubmit={addAccount}>
           <input
@@ -264,7 +452,149 @@ export default function App() {
           <button className="primary-button" type="submit">Add account</button>
         </form>
         {accountError && <p className="form-error" role="alert">{accountError}</p>}
-        <p className="helper-text">Removing an account transfers its savings to the first remaining account.</p>
+        <p className="helper-text">Money set aside in a bucket remains part of this account until you spend it.</p>
+        <p className="helper-text">Removing an account transfers its balance and buckets to the first remaining account.</p>
+
+      <div className="account-buckets">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">PLAN WHAT TO SPEND</p>
+            <h3>Your spending buckets</h3>
+          </div>
+          <span className="account-count">
+            ₱{data.buckets.reduce((sum, bucket) => sum + bucket.saved, 0).toLocaleString()} set aside
+          </span>
+        </div>
+        <form className="add-bucket-form" onSubmit={addBucket}>
+          <input
+            className="input-field bucket-name-input"
+            aria-label="Bucket name"
+            placeholder="What do you need to spend on?"
+            required
+            value={bucketName}
+            onChange={(event) => setBucketName(event.target.value)}
+          />
+          <input
+            className="input-field bucket-amount-input"
+            type="number"
+            inputMode="decimal"
+            min="0.01"
+            step="any"
+            aria-label="Bucket savings goal"
+            placeholder="Goal amount ₱"
+            required
+            value={bucketAmount}
+            onChange={(event) => setBucketAmount(event.target.value)}
+          />
+          <select
+            className="input-field bucket-account-select"
+            aria-label="Account to spend from"
+            value={activeBucketAccountId}
+            onChange={(event) => setBucketAccountId(event.target.value)}
+          >
+            {data.accounts.map((account) => (
+              <option value={account.id} key={account.id}>{account.name}</option>
+            ))}
+          </select>
+          <button className="primary-button" type="submit">Add bucket</button>
+        </form>
+        {bucketError && <p className="form-error" role="alert">{bucketError}</p>}
+        <p className="helper-text">Each bucket is a savings goal funded from its linked account's available balance.</p>
+        {data.buckets.length > 0 ? (
+          <div className="bucket-list">
+            {data.buckets.map((bucket) => {
+              const account = data.accounts.find((item) => item.id === bucket.accountId);
+              const allocated = data.buckets
+                .filter((item) => item.accountId === bucket.accountId)
+                .reduce((sum, item) => sum + item.saved, 0);
+              const available = (account?.balance ?? 0) - allocated;
+              const remaining = bucket.amount - bucket.saved;
+              const bucketAmountValue = Number(bucketMoneyAmounts[bucket.id] ?? '');
+              const canFund = bucketAmountValue > 0
+                && bucketAmountValue <= remaining
+                && bucketAmountValue <= available;
+              const canSpend = bucketAmountValue > 0 && bucketAmountValue <= bucket.saved;
+              const pct = Math.min(100, Math.round((bucket.saved / bucket.amount) * 100));
+              return (
+                <div className="bucket-row" key={bucket.id}>
+                  <div className="bucket-content">
+                    <div className="bucket-description">
+                      <strong>{bucket.name}</strong>
+                      <span>{account?.name ?? 'Account'} · ₱{bucket.saved.toLocaleString()} of ₱{bucket.amount.toLocaleString()}</span>
+                    </div>
+                    <div
+                      className="progress-track bucket-progress"
+                      role="progressbar"
+                      aria-label={`${bucket.name} funding progress`}
+                      aria-valuenow={pct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <div className={`progress-fill${pct === 100 ? ' complete' : ''}`} style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="bucket-fund-actions">
+                      <input
+                        className="input-field"
+                        type="number"
+                        inputMode="decimal"
+                        min="0.01"
+                        step="any"
+                        aria-label={`Amount to add or spend for ${bucket.name}`}
+                        placeholder="Amount"
+                        value={bucketMoneyAmounts[bucket.id] ?? ''}
+                        onChange={(event) => setBucketMoneyAmounts((current) => ({
+                          ...current,
+                          [bucket.id]: event.target.value,
+                        }))}
+                      />
+                      <button
+                        className="action-button add-button"
+                        type="button"
+                        disabled={!canFund}
+                        onClick={() => {
+                          const updated = updateBucketFunds(bucket, bucketAmountValue);
+                          setBucketError(updated ? '' : 'That amount exceeds the available account balance or bucket goal.');
+                          if (updated) setBucketMoneyAmounts((current) => ({ ...current, [bucket.id]: '' }));
+                        }}
+                      >
+                        Add to goal
+                      </button>
+                      <button
+                        className="action-button spend-button"
+                        type="button"
+                        disabled={!canSpend}
+                        onClick={() => {
+                          const updated = updateBucketFunds(bucket, -bucketAmountValue);
+                          setBucketError(updated ? '' : 'Not enough money set aside in this bucket.');
+                          if (updated) setBucketMoneyAmounts((current) => ({ ...current, [bucket.id]: '' }));
+                        }}
+                      >
+                        Spend
+                      </button>
+                    </div>
+                  </div>
+                  <div className="bucket-actions">
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label={`Remove ${bucket.name} bucket`}
+                      title="Remove bucket"
+                      onClick={() => setData((current) => ({
+                        ...current,
+                        buckets: current.buckets.filter((item) => item.id !== bucket.id),
+                      }))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="bucket-empty-state">No spending buckets yet. Add a goal for an expense you need to save for.</div>
+        )}
+      </div>
       </section>
 
       <section className="goals-section">
@@ -300,8 +630,7 @@ export default function App() {
             <GoalCard
               key={goal.id}
               goal={goal}
-              accounts={data.accounts}
-              onUpdateBalance={updateBalance}
+              onUpdateBalance={updateGoalBalance}
               onDeleteGoal={deleteGoal}
             />
           )) : (
