@@ -330,6 +330,60 @@ button {
   filter: brightness(1.08);
 }
 
+.install-header-button {
+  padding: 9px 12px;
+}
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid rgba(62, 189, 230, 0.24);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 100% 0, rgba(56, 189, 248, 0.13), transparent 42%),
+    rgba(19, 38, 55, 0.92);
+}
+
+.install-banner-copy {
+  min-width: 0;
+}
+
+.install-banner-copy .section-kicker {
+  margin-bottom: 5px;
+}
+
+.install-banner-copy > strong {
+  font-size: 14px;
+}
+
+.install-banner-copy > p:not(.section-kicker) {
+  margin: 5px 0 0;
+  color: #91a5ba;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.install-banner-copy .install-instructions {
+  color: #c0d0df;
+}
+
+.install-banner-actions {
+  display: grid;
+  flex-shrink: 0;
+  justify-items: end;
+  gap: 5px;
+}
+
+.install-dismiss-button {
+  padding: 4px 8px;
+  color: #91a5ba;
+  font-size: 10px;
+}
+
 .helper-text {
   margin: 10px 0 0;
   color: #74899f;
@@ -999,6 +1053,18 @@ button {
 
   .header-actions {
     flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .install-banner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .install-banner-actions {
+    display: flex;
+    width: 100%;
+    align-items: center;
     justify-content: flex-start;
   }
 

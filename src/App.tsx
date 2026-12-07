@@ -47,6 +47,16 @@ interface ScheduleEditValues {
   goalId: string;
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+function isAppRunningStandalone(): boolean {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || ('standalone' in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+}
+
 function normalizeGoals(goals: BackupData['goals'], accounts: Account[]): Goal[] {
   const accountIds = new Set(accounts.map((account) => account.id));
   return goals.map((goal) => {
@@ -253,6 +263,10 @@ function loadData(): SavingsData {
 
 export default function App() {
   const [data, setData] = useState<SavingsData>(loadData);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(isAppRunningStandalone);
+  const [showInstallBanner, setShowInstallBanner] = useState(() => !isAppRunningStandalone());
+  const [showInstallInstructions, setShowInstallInstructions] = useState(false);
   const [newName, setNewName] = useState('');
   const [newTarget, setNewTarget] = useState('');
   const [newGoalDueDate, setNewGoalDueDate] = useState('');
@@ -284,6 +298,51 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true);
+      setInstallPrompt(null);
+      setShowInstallBanner(false);
+      setShowInstallInstructions(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const requestInstall = async () => {
+    if (!installPrompt) {
+      setShowInstallBanner(true);
+      setShowInstallInstructions(true);
+      return;
+    }
+
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (choice.outcome === 'accepted') {
+        setIsAppInstalled(true);
+        setShowInstallBanner(false);
+        setShowInstallInstructions(false);
+      } else {
+        setShowInstallInstructions(true);
+      }
+    } catch {
+      setInstallPrompt(null);
+      setShowInstallBanner(true);
+      setShowInstallInstructions(true);
+    }
+  };
 
   const excludedGoalAmount = data.goals
     .filter((goal) => goal.includeInTotals === false)
@@ -834,6 +893,11 @@ export default function App() {
           </div>
         </div>
         <div className="header-actions">
+          {!isAppInstalled && (
+            <button className="primary-button install-header-button" type="button" onClick={requestInstall}>
+              Install
+            </button>
+          )}
           <button
             className="quiet-button"
             type="button"
@@ -850,6 +914,36 @@ export default function App() {
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={importBackup} hidden />
         </div>
       </header>
+
+      {showInstallBanner && !isAppInstalled && (
+        <aside className="install-banner" aria-label="Install Seybings">
+          <div className="install-banner-copy">
+            <p className="section-kicker">TAKE SEYBINGS WITH YOU</p>
+            <strong>Add Seybings to your Home Screen</strong>
+            <p>Open it like an app and keep using it offline after your first online visit.</p>
+            {showInstallInstructions && (
+              <p className="install-instructions">
+                iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen.
+                Android: open Chrome’s menu and choose Install app or Add to Home screen.
+                Desktop: use your browser’s Install option in the address bar or menu.
+              </p>
+            )}
+          </div>
+          <div className="install-banner-actions">
+            <button className="primary-button" type="button" onClick={requestInstall}>
+              Install Seybings
+            </button>
+            <button
+              className="text-button install-dismiss-button"
+              type="button"
+              aria-label="Dismiss install suggestion"
+              onClick={() => setShowInstallBanner(false)}
+            >
+              Not now
+            </button>
+          </div>
+        </aside>
+      )}
 
       <section className="summary-card" aria-label="Savings overview">
         <div>
