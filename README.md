@@ -1,35 +1,64 @@
 # Seybings
 
-Seybings is a personal savings and spending tracker built to answer a simple question: **Where did my money go, and how did I spend it?**
+Seybings is a free personal savings and spending tracker built to answer a simple question: **Where did my money go, and how did I spend it?**
+
+Open [Seybings](https://savings-jars-ten.vercel.app) in your browser—there is nothing to download. You can also add it to your phone's home screen for app-like access.
 
 When money is spread across cash, e-wallets, or other accounts, it can be hard to keep a clear picture of it all. Seybings lets you record account balances, allocate funds to goals and planned spending, and track transactions in one place. It is a personal tracking tool; it does not connect to banks or move real money.
 
-## What you can do
+## ✨ What you can do
 
-- Add or spend unallocated money in accounts such as PBN, GCash, cash, or your own labels.
-- Transfer available money between accounts.
-- Create account-linked savings goals and spending buckets, each with a history of deposits and spending.
-- Add due dates, track goal status, hide balances, exclude goals from Total Saved, and archive goals.
-- Reserve money for upcoming bucket expenses and set category labels.
-- Set recurring deposit reminders by day, week, payday, or month. Reminders never move money automatically; record each deposit manually.
-- Undo the latest transaction and export or import a backup of accounts, goals, buckets, activity, reminders, and amount-visibility preference.
-- Install the app on your phone and use it offline after opening it online once.
+- 💳 **Accounts:** Add accounts and track balances, deposits, spending, and account history.
+- 🔁 **Transfers:** Move available money between accounts.
+- 🎯 **Goals:** Create account-linked savings goals, set targets and due dates, and track progress and activity.
+- 🪣 **Spending buckets:** Set aside money for planned expenses, add due dates and categories, and track spending.
+- 📅 **Reminders:** Set daily, weekly, payday, or monthly deposit reminders. Reminders never move money automatically; record deposits manually when they happen.
+- 📊 **Activity history:** Review activity for each account, goal, and bucket.
+- 🙈 **Privacy and control:** Hide amounts, exclude goals from Total Saved, manage goal status, and undo your latest transaction.
+- 💾 **Backup:** Export or import your accounts, goals, buckets, activity, reminders, and preferences.
+- 📲 **Installable and offline-ready:** Add Seybings to your phone's home screen and use it offline after opening it online once.
 
-## How to use Seybings
+## 📸 Screenshots
 
-1. **Set up your accounts.** Keep the default PBN account or add the places where you keep money, such as GCash or cash. Add or spend available money directly in each account, or transfer available funds between accounts.
-2. **Create a goal or bucket.** Goals and buckets are allocations within an account, not additional money. Choose an account and add available funds to set money aside; spending from that allocation reduces both the allocation and the account balance.
-3. **Track plans and progress.** Add optional due dates to goals and buckets. A bucket can reserve its remaining target from available money for a planned expense. Goal cards show progress and an estimated amount to save per payday when a due date is set.
-4. **Record recurring deposits manually.** Create reminders for a chosen account and optional goal. When a reminder is due, choose **Record deposit** only after the money actually arrives.
-5. **Review activity and keep a backup.** Accounts, goals, and buckets each have their own activity history. Use Export to save a backup file; Import restores the saved data and preferences.
+These screenshots use fictional demo data.
 
-Total Saved reflects account cash, with goals excluded from the total subtracted when their **Include in Total Saved** option is turned off. Amounts are visible by default; use **Hide amounts** for privacy. Seybings keeps data in your browser on your device; it is not automatically synced between devices. Avoid clearing the browser’s site data unless you have exported a backup.
+![Seybings overview showing accounts, spending buckets, deposit reminders, goals, and recent activity](./public/screenshots/overview.png)
 
-## Install Seybings
+### Account-linked goal controls
+
+![Expanded goal with account balances, due date, progress, and add or spend controls](./public/screenshots/goal-details.png)
+
+### Accounts and spending buckets
+
+![Accounts and linked spending bucket with balance, progress, and activity](./public/screenshots/accounts-and-buckets.png)
+
+### Recurring deposit reminders
+
+![Recurring deposit reminder setup and upcoming reminder](./public/screenshots/deposit-reminders.png)
+
+## 🚀 Quick start
+
+1. **Enter your real account balances.** Keep the default PBN account or add accounts for places where you keep money, such as GCash or cash. Use **Add money** to record the balance you have.
+2. **Create goals and spending buckets.** Link each one to an account. Add funds from that account’s available money to set them aside.
+3. **Record changes as they happen.** Add deposits, record spending, or transfer available money between accounts. Spending from a goal or bucket reduces both its set-aside amount and the linked account balance.
+4. **Add dates and reminders if useful.** Goals and buckets can have due dates. Recurring deposit reminders can be linked to an account and an optional goal; record the deposit manually only after it arrives.
+5. **Check histories and export a backup.** Accounts, goals, and buckets have their own activity histories. Use **Export** regularly and **Import** to restore a backup.
+
+### How balances and totals work
+
+Goals and buckets are allocations of account money, not extra money on top of the account balance. **Available** is the account balance minus the money already allocated or reserved. **Total Saved** is based on the account balances; goals with **Include in Total Saved** turned off are excluded from that total. Hiding amounts only hides figures on screen; it does not encrypt the data.
+
+## ⚠️ Your data and backups
+
+Seybings stores your tracker data in the browser on the device where you use it. It does not sync data between browsers or devices, and it does not connect to banks or move real money. If you install it on your home screen, it uses the same site data as that browser on that device.
+
+Export a backup regularly, especially before changing devices or browsers. Import restores data from a backup file. Before removing the home-screen app, switching browsers or devices, or clearing site data/browser storage, export a backup. These actions may erase locally saved data, and it will not automatically move to the new browser or device.
+
+## 📲 Install Seybings
 
 Seybings is a web app that can be installed from its website; it is not an App Store or Google Play download. Open [Seybings](https://savings-jars-ten.vercel.app) on the device where you want to use it, then follow the instructions for that device.
 
-### iPhone or iPad
+### 🍎 iPhone or iPad
 
 1. Open the link above in **Safari** while connected to the internet.
 2. Tap **Share** (the square with the up arrow).
@@ -37,19 +66,23 @@ Seybings is a web app that can be installed from its website; it is not an App S
 4. Confirm the name and tap **Add**.
 5. Launch Seybings from the new icon on your Home Screen.
 
-### Android
+### 📱 Android
 
 1. Open the link above in **Chrome** while connected to the internet.
-2. Open Chrome’s **⋮** menu and tap **Install app** or **Add to Home screen**.
+2. Open Chrome’s **⋮** menu and tap **Install app** or **Add to Home screen** (the wording may vary).
 3. Follow the prompt to install, then launch Seybings from your Home Screen or app list.
 
-### Desktop
+### 💻 Desktop
 
 Open the link in **Chrome** or **Microsoft Edge**. Select the install icon in the address bar, or open the browser menu and choose **Install Seybings** (wording may vary by browser).
 
-### Use offline
+### 📴 Use offline
 
 Open Seybings while online and let the page finish loading at least once before going offline. The app files are cached for offline use; your goals and account data are saved locally in that browser on that device and are not automatically synced elsewhere. Export a backup regularly, and do not clear the browser’s site data if you want to keep your saved information.
+
+### 🔄 Update the installed app
+
+Seybings is a web app, not an App Store or Google Play app. When a new version is published, connect the device to the internet and open Seybings from its home-screen icon; the app checks for and applies updates automatically. If it still looks out of date, open [Seybings in the browser](https://savings-jars-ten.vercel.app), wait for it to load, then close and reopen the home-screen app. Updating does not require reinstalling. Do not clear site data to troubleshoot updates, because that can delete locally saved tracker data.
 
 ## Run locally
 
