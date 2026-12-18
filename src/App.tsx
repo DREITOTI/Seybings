@@ -53,6 +53,38 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 type InstallPlatform = 'ios' | 'android' | 'desktop' | 'other';
+type AppPage = 'overview' | 'money' | 'reminders' | 'goals';
+
+const APP_PAGES: { id: AppPage; label: string; kicker: string; title: string; description: string }[] = [
+  {
+    id: 'overview',
+    label: 'Overview',
+    kicker: 'YOUR OVERVIEW',
+    title: 'Your money at a glance',
+    description: 'Check your total and jump to the section you need.',
+  },
+  {
+    id: 'money',
+    label: 'Money Locations',
+    kicker: 'MONEY LOCATIONS',
+    title: 'Your accounts and spending',
+    description: 'Manage balances, transfers, and money set aside for spending.',
+  },
+  {
+    id: 'reminders',
+    label: 'Deposit Reminders',
+    kicker: 'DEPOSIT REMINDERS',
+    title: 'Plan your deposits',
+    description: 'Set reminders and record deposits when they actually happen.',
+  },
+  {
+    id: 'goals',
+    label: 'Your Goals',
+    kicker: 'YOUR GOALS',
+    title: 'Make progress on what matters',
+    description: 'Create savings goals and track the money set aside for each one.',
+  },
+];
 
 function isAppRunningStandalone(): boolean {
   return window.matchMedia('(display-mode: standalone)').matches
@@ -274,6 +306,7 @@ function loadData(): SavingsData {
 
 export default function App() {
   const [data, setData] = useState<SavingsData>(loadData);
+  const [activePage, setActivePage] = useState<AppPage>('overview');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState(isAppRunningStandalone);
   const [showInstallBanner, setShowInstallBanner] = useState(() => !isAppRunningStandalone());
@@ -370,7 +403,7 @@ export default function App() {
   const excludedGoalAmount = data.goals
     .filter((goal) => goal.includeInTotals === false)
     .reduce((sum, goal) => sum + goal.saved, 0);
-  const totalSaved = Math.max(0, data.accounts.reduce((sum, account) => sum + account.balance, 0) - excludedGoalAmount);
+  const totalMoney = Math.max(0, data.accounts.reduce((sum, account) => sum + account.balance, 0) - excludedGoalAmount);
   const formattedAmount = (amount: number) => data.hideAmounts ? '₱••••' : `₱${amount.toLocaleString()}`;
   const activeTransferFromId = data.accounts.some((account) => account.id === transferFromId)
     ? transferFromId
@@ -400,6 +433,8 @@ export default function App() {
   );
   const totalSetAside = data.accounts.reduce((sum, account) => sum + reservedForAccount(account.id), 0);
   const totalAvailable = data.accounts.reduce((sum, account) => sum + Math.max(0, availableForAccount(account.id)), 0);
+  const activeGoals = data.goals.filter((goal) => !goal.status || goal.status === 'active').length;
+  const currentPage = APP_PAGES.find((page) => page.id === activePage) ?? APP_PAGES[0];
 
   const commitTransaction = (update: (current: SavingsData) => SavingsData) => {
     setData((current) => ({
@@ -1013,10 +1048,10 @@ export default function App() {
         </dialog>
       )}
 
-      <section className="summary-card" aria-label="Savings overview">
+      <section className="summary-card" aria-label="Total money overview">
         <div>
-          <p className="section-kicker">TOTAL SAVED</p>
-          <p className="total-amount">{formattedAmount(totalSaved)}</p>
+          <p className="section-kicker">TOTAL MONEY</p>
+          <p className="total-amount">{formattedAmount(totalMoney)}</p>
           <p className="summary-caption">
             {formattedAmount(totalSetAside)} set aside · {formattedAmount(totalAvailable)} free across {data.accounts.length} {data.accounts.length === 1 ? 'account' : 'accounts'}
           </p>
@@ -1024,6 +1059,50 @@ export default function App() {
         <div className="summary-mark" aria-hidden="true">₱</div>
       </section>
 
+      <nav className="page-navigation" aria-label="Main navigation">
+        {APP_PAGES.map((page) => (
+          <button
+            className={`page-navigation-button${activePage === page.id ? ' is-active' : ''}`}
+            type="button"
+            key={page.id}
+            aria-current={activePage === page.id ? 'page' : undefined}
+            onClick={() => setActivePage(page.id)}
+          >
+            <span>{page.label}</span>
+            <small>
+              {page.id === 'money' ? `${data.accounts.length} ${data.accounts.length === 1 ? 'account' : 'accounts'}`
+                : page.id === 'reminders' ? `${data.schedules.length} ${data.schedules.length === 1 ? 'reminder' : 'reminders'}`
+                  : page.id === 'goals' ? `${activeGoals} active ${activeGoals === 1 ? 'goal' : 'goals'}`
+                    : 'Summary'}
+            </small>
+          </button>
+        ))}
+      </nav>
+
+      <section className="page-intro" aria-live="polite">
+        <p className="section-kicker">{currentPage.kicker}</p>
+        <h2>{currentPage.title}</h2>
+        <p>{currentPage.description}</p>
+      </section>
+
+      {activePage === 'overview' && (
+        <section className="overview-links" aria-label="App sections">
+          {APP_PAGES.filter((page) => page.id !== 'overview').map((page) => (
+            <button
+              className="overview-link-card"
+              type="button"
+              key={page.id}
+              onClick={() => setActivePage(page.id)}
+            >
+              <span className="overview-link-title">{page.label}</span>
+              <span className="overview-link-description">{page.description}</span>
+              <span className="overview-link-action">Open section <span aria-hidden="true">→</span></span>
+            </button>
+          ))}
+        </section>
+      )}
+
+      {activePage === 'money' && (
       <section className="panel account-panel">
         <div className="section-heading">
           <div>
@@ -1325,7 +1404,9 @@ export default function App() {
         )}
       </div>
       </section>
+      )}
 
+      {activePage === 'reminders' && (
       <section className="panel schedule-panel">
         <div className="section-heading">
           <div>
@@ -1535,7 +1616,9 @@ export default function App() {
           })}
         </div>
       </section>
+      )}
 
+      {activePage === 'goals' && (
       <section className="goals-section">
         <div className="section-heading">
           <div>
@@ -1613,21 +1696,24 @@ export default function App() {
           </details>
         )}
       </section>
+      )}
 
-      {data.logs.length > 0 && (
+      {activePage === 'overview' && (
         <section className="panel activity-panel">
           <div className="section-heading activity-heading">
             <div>
               <p className="section-kicker">LATEST UPDATES</p>
               <h2>Recent activity</h2>
             </div>
-            <button className="text-button" type="button" onClick={() => setData((current) => ({
-              ...current,
-              logs: [],
-              lastTransaction: undefined,
-            }))}>
-              Clear
-            </button>
+            {data.logs.length > 0 && (
+              <button className="text-button" type="button" onClick={() => setData((current) => ({
+                ...current,
+                logs: [],
+                lastTransaction: undefined,
+              }))}>
+                Clear
+              </button>
+            )}
           </div>
           <div className="activity-list">
             {data.logs.map((log) => (
@@ -1642,6 +1728,7 @@ export default function App() {
               </div>
             ))}
           </div>
+          {data.logs.length === 0 && <p className="helper-text">No activity recorded yet.</p>}
         </section>
       )}
 

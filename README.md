@@ -6,6 +6,8 @@ Open [Seybings](https://savings-jars-ten.vercel.app) in your browser—there is 
 
 When money is spread across cash, e-wallets, or other accounts, it can be hard to keep a clear picture of it all. Seybings lets you record account balances, allocate funds to goals and planned spending, and track transactions in one place. It is a personal tracking tool; it does not connect to banks or move real money.
 
+Use the app navigation to switch between **Overview**, **Money Locations**, **Deposit Reminders**, and **Your Goals**. Overview shows Total Money and shortcuts to the other sections.
+
 ## ✨ What you can do
 
 - 💳 **Accounts:** Add accounts and track balances, deposits, spending, and account history.
@@ -14,7 +16,7 @@ When money is spread across cash, e-wallets, or other accounts, it can be hard t
 - 🪣 **Spending buckets:** Set aside money for planned expenses, add due dates and categories, and track spending.
 - 📅 **Reminders:** Set daily, weekly, payday, or monthly deposit reminders. Reminders never move money automatically; record deposits manually when they happen.
 - 📊 **Activity history:** Review activity for each account, goal, and bucket.
-- 🙈 **Privacy and control:** Hide amounts, exclude goals from Total Saved, manage goal status, and undo your latest transaction.
+- 🙈 **Privacy and control:** Hide amounts, exclude goals from Total Money, manage goal status, and undo your latest transaction.
 - 💾 **Backup:** Export or import your accounts, goals, buckets, activity, reminders, and preferences.
 - 📲 **Installable and offline-ready:** Add Seybings to your phone's home screen and use it offline after opening it online once.
 
@@ -46,7 +48,7 @@ These screenshots use fictional demo data.
 
 ### How balances and totals work
 
-Goals and buckets are allocations of account money, not extra money on top of the account balance. **Available** is the account balance minus the money already allocated or reserved. **Total Saved** is based on the account balances; goals with **Include in Total Saved** turned off are excluded from that total. Hiding amounts only hides figures on screen; it does not encrypt the data.
+Goals and buckets are allocations of account money, not extra money on top of the account balance. **Available** is the account balance minus the money already allocated or reserved. **Total Money** is based on the account balances; goals with **Include in Total Money** turned off are excluded from that total. Hiding amounts only hides figures on screen; it does not encrypt the data.
 
 ## ⚠️ Your data and backups
 

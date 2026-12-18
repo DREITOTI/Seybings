@@ -213,7 +213,7 @@ export function GoalCard({
             checked={goal.includeInTotals !== false}
             onChange={(event) => onUpdateGoal(goal.id, { includeInTotals: event.target.checked })}
           />
-          Include in Total Saved
+          Include in Total Money
         </label>
 
         <label className="field-label" htmlFor={`goal-account-${goal.id}`}>Add or spend from account</label>
