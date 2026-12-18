@@ -56,6 +56,8 @@ Seybings stores your tracker data in the browser on the device where you use it.
 
 Export a backup regularly, especially before changing devices or browsers. Import restores data from a backup file. Before removing the home-screen app, switching browsers or devices, or clearing site data/browser storage, export a backup. These actions may erase locally saved data, and it will not automatically move to the new browser or device.
 
+Removing an account moves its balance, goal allocations, spending buckets, and deposit reminders to another remaining account. Removing the last account permanently deletes its balance and goal allocations, along with its spending buckets and deposit reminders; its historical activity stays in the activity list. Add a new account from **Money Locations** to continue tracking money.
+
 ## 📲 Install Seybings
 
 Seybings is a web app that can be installed from its website; it is not an App Store or Google Play download. Open [Seybings](https://savings-jars-ten.vercel.app) on the device where you want to use it, then follow the instructions for that device.

@@ -147,6 +147,7 @@ function normalizeAccounts(
           ? goals.reduce((sum, goal) => sum + goal.saved, 0)
           : 0,
   }));
+  if (Array.isArray(accounts) && accounts.length === 0) return [];
   return normalized.length > 0
     ? normalized
     : [{
@@ -508,33 +509,44 @@ export default function App() {
   };
 
   const removeAccount = (account: Account) => {
-    if (data.accounts.length <= 1) {
-      setAccountError('Keep at least one account. Add another before removing this one.');
-      return;
-    }
     const destination = data.accounts.find((item) => item.id !== account.id);
-    if (!destination) return;
-    if (!window.confirm(`Remove ${account.name} and move its money and buckets into ${destination.name}?`)) return;
+    const goalFunds = data.goals.reduce((sum, goal) => sum + (goal.balances[account.id] ?? 0), 0);
+    const linkedBuckets = data.buckets.filter((bucket) => bucket.accountId === account.id).length;
+    const linkedSchedules = data.schedules.filter((schedule) => schedule.accountId === account.id).length;
+    const confirmation = destination
+      ? `Remove ${account.name} and move its balance, goal allocations, buckets, and reminders into ${destination.name}?`
+      : `Remove ${account.name}? This is your last account. Its ${formattedAmount(account.balance)} balance and ${formattedAmount(goalFunds)} in goal allocations will be deleted, along with ${linkedBuckets} linked ${linkedBuckets === 1 ? 'bucket' : 'buckets'} and ${linkedSchedules} ${linkedSchedules === 1 ? 'reminder' : 'reminders'}. Historical activity will be kept.`;
+    if (!window.confirm(confirmation)) return;
 
     setData((current) => ({
       ...current,
       lastTransaction: undefined,
-      buckets: current.buckets.map((bucket) => (
-        bucket.accountId === account.id ? { ...bucket, accountId: destination.id } : bucket
-      )),
-      schedules: current.schedules.map((schedule) => (
-        schedule.accountId === account.id ? { ...schedule, accountId: destination.id } : schedule
-      )),
+      buckets: current.buckets.flatMap((bucket) => {
+        if (bucket.accountId !== account.id) return [bucket];
+        return destination ? [{ ...bucket, accountId: destination.id }] : [];
+      }),
+      schedules: current.schedules.flatMap((schedule) => {
+        if (schedule.accountId !== account.id) return [schedule];
+        return destination ? [{ ...schedule, accountId: destination.id }] : [];
+      }),
       accounts: current.accounts
         .filter((item) => item.id !== account.id)
-        .map((item) => item.id === destination.id
+        .map((item) => destination && item.id === destination.id
           ? { ...item, balance: item.balance + account.balance }
           : item),
       goals: current.goals.map((goal) => {
         const transferred = goal.balances[account.id] ?? 0;
-        const balances = { ...goal.balances, [destination.id]: (goal.balances[destination.id] ?? 0) + transferred };
+        const balances = { ...goal.balances };
         delete balances[account.id];
-        return { ...goal, balances };
+        if (destination) {
+          balances[destination.id] = (balances[destination.id] ?? 0) + transferred;
+          return { ...goal, balances };
+        }
+        return {
+          ...goal,
+          balances,
+          saved: Object.values(balances).reduce((sum, amount) => sum + amount, 0),
+        };
       }),
     }));
     setAccountError('');
@@ -805,6 +817,10 @@ export default function App() {
       setBucketError('Enter a bucket name and an amount greater than zero.');
       return;
     }
+    if (!activeBucketAccountId) {
+      setBucketError('Add a money location before creating a spending bucket.');
+      return;
+    }
     if (bucketReserveRemaining && amount > availableForAccount(activeBucketAccountId)) {
       setBucketError('There is not enough available money to reserve this planned spend.');
       return;
@@ -1051,7 +1067,7 @@ export default function App() {
       <section className="summary-card" aria-label="Total money overview">
         <div>
           <p className="section-kicker">TOTAL MONEY</p>
-          <p className="total-amount">{formattedAmount(totalMoney)}</p>
+          <p className="total-amount" key={totalMoney}>{formattedAmount(totalMoney)}</p>
           <p className="summary-caption">
             {formattedAmount(totalSetAside)} set aside · {formattedAmount(totalAvailable)} free across {data.accounts.length} {data.accounts.length === 1 ? 'account' : 'accounts'}
           </p>
@@ -1079,7 +1095,7 @@ export default function App() {
         ))}
       </nav>
 
-      <section className="page-intro" aria-live="polite">
+      <section className="page-intro" aria-live="polite" key={activePage}>
         <p className="section-kicker">{currentPage.kicker}</p>
         <h2>{currentPage.title}</h2>
         <p>{currentPage.description}</p>
@@ -1112,6 +1128,9 @@ export default function App() {
           <span className="account-count">{data.accounts.length} {data.accounts.length === 1 ? 'account' : 'accounts'}</span>
         </div>
         <div className="account-list">
+          {data.accounts.length === 0 && (
+            <p className="empty-state">No money locations yet. Add an account below to start tracking money.</p>
+          )}
           {data.accounts.map((account) => {
             const allocated = reservedForAccount(account.id);
             const enteredAmount = Number(moneyAmounts[account.id] ?? '');
@@ -1223,7 +1242,7 @@ export default function App() {
         )}
           {transferError && <p className="form-error" role="alert">{transferError}</p>}
         <p className="helper-text">Money set aside in a goal or bucket remains in this account until you spend it.</p>
-        <p className="helper-text">Removing an account transfers its balance and buckets to the first remaining account.</p>
+        <p className="helper-text">Removing an account moves its balance and linked items to another account. Removing the last account permanently deletes its balance, goal allocations, buckets, and reminders; activity history remains.</p>
 
       <div className="account-buckets">
         <div className="section-heading">
